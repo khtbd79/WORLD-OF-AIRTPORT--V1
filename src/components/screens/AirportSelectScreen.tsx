@@ -72,20 +72,30 @@ export const AirportSelectScreen: React.FC<AirportSelectScreenProps> = ({
           </button>
 
           {/* Warm gradient card IS the background for the transparent 3D diorama */}
-          <div className="flex-1 rounded-[28px] bg-gradient-to-b from-[#FDF2E2] to-[#F7EEBE] p-5 sm:p-6 text-center text-[#26201C] shadow-2xl">
+          <div className="flex-1 min-w-0 rounded-[28px] bg-gradient-to-b from-[#FDF2E2] to-[#F7EEBE] p-5 sm:p-6 text-center text-[#26201C] shadow-2xl flex flex-col items-center">
             <h2 className="font-display text-2xl sm:text-[26px] font-extrabold text-[#26201C] leading-tight">
               {airportTitle}
             </h2>
 
-            <div className="mt-1 inline-flex items-center justify-center gap-1.5 text-sm font-bold text-[#5E544C]">
-              <Star className="h-4 w-4 fill-[#F59E0B] text-[#D97706]" />
-              <span>{t.starShort[1]}</span>
-              <span>·</span>
-              <span className="font-mono text-xs">
-                {language === 'bn'
-                  ? `${airport.runwaysCount} রানওয়ে · ${airport.maxGates} গেট`
-                  : `${airport.runwaysCount} RWY · ${airport.maxGates} Gates`}
-              </span>
+            <div className="mt-2 flex flex-col items-center gap-1.5">
+              <div className="inline-flex items-center justify-center gap-1.5 text-sm font-bold text-[#5E544C]">
+                <Star className="h-4 w-4 fill-[#F59E0B] text-[#D97706]" />
+                <span>{t.starShort[1]}</span>
+              </div>
+
+              <div className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#EFE0CF]/90 px-3 py-1 font-mono text-xs font-bold text-[#4A423C] whitespace-nowrap">
+                <span>
+                  {language === 'bn'
+                    ? `${airport.runwaysCount} রানওয়ে`
+                    : `${airport.runwaysCount} RWY`}
+                </span>
+                <span className="text-[#8C7B6B]">·</span>
+                <span>
+                  {language === 'bn'
+                    ? `${airport.maxGates} গেট`
+                    : `${airport.maxGates} Gates`}
+                </span>
+              </div>
             </div>
 
             <div className="my-2 flex justify-center">

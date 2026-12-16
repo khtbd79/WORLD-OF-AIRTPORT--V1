@@ -6,6 +6,7 @@ import {
 } from '../data/airports';
 import { AIRCRAFT_CATALOG, getAircraftModel } from '../data/fleet';
 import {
+  AirlineContractTier,
   AirportStarTier,
   GameState,
   GroundEquipmentId,
@@ -24,22 +25,31 @@ import {
   computeAirportShiftUpkeep,
   computeCrewHireCost,
   computeEffectiveHandlingMinutes,
+  computeFlightXpBreakdown,
   computeGateCategoryUpgradeCost,
   computeGateExpandCost,
   computeGateUnlockCostForNumber,
+  CONTRACT_CYCLES_PER_TIER,
   DAILY_FREE_CREW_AMOUNT,
   DAILY_FREE_CREW_COOLDOWN_MS,
   findFreeCompatibleGate,
+  getAirportContractProgress,
   getAirportFlightBonusMultiplier,
   getAirportGates,
   getAirportGatesCount,
   getAirportHandlingStats,
+  getAirportLevelInfo,
+  getAirportReputation,
   getDailyFreeCrewStatus,
   getEquipmentOwnedCount,
+  getFlightContractKey,
   getHighestGateCategory,
   getNextGateCategory,
+  getTotalXpForLevelStart,
   MAX_EQUIPMENT_PER_AIRPORT,
   MAX_PERMANENT_CREW,
+  STAR_2_LEVEL,
+  STAR_3_LEVEL,
 } from './finance';
 import { seededRand, uid } from './prng';
 
@@ -54,6 +64,19 @@ export interface EngineResult {
   shiftSummary?: ShiftSummary;
 }
 
+export interface DepartedFlightEvent {
+  flight: IncomingFlightCard;
+  airportId: string;
+  onTime: boolean;
+  earnedXp: number;
+  newTier: AirlineContractTier;
+  newCycles: number;
+  completedTier: boolean;
+  completedTierNum: AirlineContractTier;
+  upgradedToStar?: AirportStarTier;
+  newLevel: number;
+}
+
 const VISITING_AIRLINES = [
   { bn: 'বেঙ্গল স্কাইওয়েজ', en: 'Bengal Skyways' },
   { bn: 'এশিয়া জেট', en: 'Asia Jet' },
@@ -63,7 +86,113 @@ const VISITING_AIRLINES = [
   { bn: 'অ্যারো এক্সপ্রেস', en: 'Aero Express' },
 ];
 
+const UNIQUE_ARRIVAL_POOL = [
+  {
+    code: 'CONC-X',
+    nameBn: 'সুপারসনিক হেরিটেজ ভিআইপি',
+    nameEn: 'Supersonic Heritage VIP',
+    airlineBn: 'ক্লাসিক সুপ্রিম জেট',
+    airlineEn: 'Classic Supreme Jet',
+    role: 'vip' as const,
+    category: 'C' as const,
+    passengers: 92,
+    cargoTons: 2,
+    requiredCrew: 2,
+    handlingMinutes: 3,
+    requiredEquipment: ['fuel_truck', 'pushback_tug'] as GroundEquipmentId[],
+  },
+  {
+    code: 'A350-ULR',
+    nameBn: 'এয়ারবাস এ৩৫০ গোল্ডেন এডিশন',
+    nameEn: 'Airbus A350 Golden Edition',
+    airlineBn: 'স্টার এলিট এয়ারলাইনস',
+    airlineEn: 'Star Elite Airlines',
+    role: 'passenger' as const,
+    category: 'D' as const,
+    passengers: 280,
+    cargoTons: 8,
+    requiredCrew: 3,
+    handlingMinutes: 4,
+    requiredEquipment: ['gpu', 'fuel_truck', 'baggage_loader'] as GroundEquipmentId[],
+  },
+  {
+    code: 'AN-124',
+    nameBn: 'আন্তোনভ এএন-১২৪ স্পেশাল কার্গো',
+    nameEn: 'Antonov AN-124 Special Cargo',
+    airlineBn: 'টাইটান স্পেশাল কার্গো',
+    airlineEn: 'Titan Special Cargo',
+    role: 'cargo' as const,
+    category: 'D' as const,
+    passengers: 0,
+    cargoTons: 110,
+    requiredCrew: 3,
+    handlingMinutes: 4.5,
+    requiredEquipment: ['gpu', 'baggage_loader', 'pushback_tug'] as GroundEquipmentId[],
+  },
+  {
+    code: 'B747-8i',
+    nameBn: 'বোয়িং ৭৪৭-৮ রয়্যাল ভিআইপি',
+    nameEn: 'Boeing 747-8i Royal VIP',
+    airlineBn: 'রয়্যাল গ্লোবাল চার্টার',
+    airlineEn: 'Royal Global Charter',
+    role: 'vip' as const,
+    category: 'E' as const,
+    passengers: 180,
+    cargoTons: 12,
+    requiredCrew: 3,
+    handlingMinutes: 4.5,
+    requiredEquipment: ['gpu', 'fuel_truck', 'pushback_tug'] as GroundEquipmentId[],
+  },
+];
+
 const ORIGIN_IATAS = ['DAC', 'KTM', 'DEL', 'BKK', 'DXB', 'SIN', 'IST', 'HND', 'LHR', 'JFK'];
+
+function createUniqueArrivalCard(
+  shift: number,
+  airport: OwnedAirport,
+  rng: () => number
+): IncomingFlightCard {
+  const def = getWorldAirportDef(airport.id);
+  const starMult = airport.starTier === 3 ? 2.8 : airport.starTier === 2 ? 1.75 : 1.0;
+  const facilityMult = getAirportFlightBonusMultiplier(airport);
+  const template =
+    UNIQUE_ARRIVAL_POOL[Math.floor(rng() * UNIQUE_ARRIVAL_POOL.length)] ??
+    UNIQUE_ARRIVAL_POOL[0];
+  const originChoices = ORIGIN_IATAS.filter((c) => c !== airport.iata);
+  const originIata = originChoices[Math.floor(rng() * originChoices.length)] ?? 'DXB';
+  const grossPayout = Math.round(
+    (def.baseFlightIncome * starMult * facilityMult * 3.4 + 1400) * (0.95 + rng() * 0.15)
+  );
+  const serviceCost = Math.round(grossPayout * 0.28);
+  const netIncome = Math.max(600, grossPayout - serviceCost);
+  const flightNum = 700 + Math.floor(rng() * 290);
+
+  return {
+    id: uid(`uniq_${shift}_${airport.iata}`),
+    flightCode: `VIP-${flightNum}`,
+    airlineNameBn: template.airlineBn,
+    airlineNameEn: template.airlineEn,
+    aircraftCode: template.code,
+    aircraftNameBn: template.nameBn,
+    aircraftNameEn: template.nameEn,
+    role: template.role,
+    category: template.category,
+    originIata,
+    destinationIata: airport.iata,
+    passengers: template.passengers,
+    cargoTons: template.cargoTons,
+    serviceCost,
+    grossPayout,
+    netIncome,
+    isOwnFleet: false,
+    requiredCrew: template.requiredCrew,
+    handlingMinutes: template.handlingMinutes,
+    requiredEquipment: [...template.requiredEquipment],
+    handlingStatus: 'waiting_landing',
+    contractKey: getFlightContractKey(template.airlineEn, template.code),
+    isUniqueArrival: true,
+  };
+}
 
 function addTransaction(
   state: GameState,
@@ -201,8 +330,25 @@ export function generateIncomingFlightsForAirport(
       handlingMinutes: model.handlingMinutes,
       requiredEquipment: [...model.requiredEquipment],
       handlingStatus: 'waiting_landing',
+      contractKey: getFlightContractKey(airline.en, model.code),
     });
   }
+
+  // Reputation-driven Unique Arrival chance
+  const rep = getAirportReputation(airport);
+  if (rep >= 70) {
+    const uniqueChance = rep >= 85 ? 0.85 : rep >= 75 ? 0.6 : 0.4;
+    if (rng() < uniqueChance) {
+      const uniqueCard = createUniqueArrivalCard(shift, airport, rng);
+      const replaceIdx = cards.findIndex((c) => !c.isOwnFleet);
+      if (replaceIdx >= 0) {
+        cards[cards.length - 1] = uniqueCard;
+      } else {
+        cards.push(uniqueCard);
+      }
+    }
+  }
+
   return cards;
 }
 
@@ -233,6 +379,9 @@ export function createNewGame(starterAirportId = 'DAC'): GameState {
     flightsHandledTotal: 0,
     totalEarned: 0,
     unlockedAtShift: 1,
+    xp: 0,
+    reputation: 68,
+    contractProgress: {},
   };
 
   const starterModel = getAircraftModel('cessna_prop');
@@ -340,6 +489,15 @@ export function normalizeGameState(raw: GameState): GameState {
       facilitiesInstalled: Array.isArray(ap.facilitiesInstalled)
         ? ap.facilitiesInstalled
         : [],
+      xp: typeof ap.xp === 'number' && Number.isFinite(ap.xp) ? Math.max(0, ap.xp) : 0,
+      reputation:
+        typeof ap.reputation === 'number' && Number.isFinite(ap.reputation)
+          ? Math.max(0, Math.min(100, ap.reputation))
+          : 68,
+      contractProgress:
+        ap.contractProgress && typeof ap.contractProgress === 'object'
+          ? ap.contractProgress
+          : {},
     };
   });
 
@@ -359,6 +517,7 @@ export function normalizeGameState(raw: GameState): GameState {
         ? f.requiredEquipment
         : [...model.requiredEquipment],
       handlingStatus: status,
+      contractKey: f.contractKey ?? getFlightContractKey(f.airlineNameEn, f.aircraftCode),
     };
   };
 
@@ -473,6 +632,12 @@ export function landFlight(
     };
   }
 
+  const scheduledDepartureAt =
+    now +
+    RUNWAY_TRAVERSAL_MS +
+    Math.round(flight.handlingMinutes * MS_PER_GAME_MINUTE) +
+    75000;
+
   const nextQueue = queue.map((f) =>
     f.id === flightId
       ? {
@@ -482,6 +647,7 @@ export function landFlight(
           assignedRunwayIndex: runwayIdx,
           runwayStartedAt: now,
           runwayEndsAt: now + RUNWAY_TRAVERSAL_MS,
+          scheduledDepartureAt: f.scheduledDepartureAt ?? scheduledDepartureAt,
         }
       : f
   );
@@ -624,6 +790,9 @@ export function startFlightHandling(
           usesDailyFreeCrew,
           handlingStartedAt: now,
           handlingEndsAt: now + durationMs,
+          scheduledDepartureAt:
+            f.scheduledDepartureAt ??
+            now + Math.round(f.handlingMinutes * MS_PER_GAME_MINUTE) + 75000,
         }
       : f
   );
@@ -666,11 +835,15 @@ export function tickFlightHandling(
   landedFlights: IncomingFlightCard[];
   autoStartedFlights: IncomingFlightCard[];
   departedFlights: IncomingFlightCard[];
+  departedEvents: DepartedFlightEvent[];
+  uniqueArrivals: IncomingFlightCard[];
 } | null {
   const completedFlights: IncomingFlightCard[] = [];
   const landedFlights: IncomingFlightCard[] = [];
   const autoStartedFlights: IncomingFlightCard[] = [];
   const departedFlights: IncomingFlightCard[] = [];
+  const departedEvents: DepartedFlightEvent[] = [];
+  const uniqueArrivals: IncomingFlightCard[] = [];
   const newlyLandedRefs: Array<{ apId: string; flightId: string }> = [];
   let changed = false;
 
@@ -696,6 +869,7 @@ export function tickFlightHandling(
   for (const apId of Object.keys(nextQueuesByAirport)) {
     const queue = nextQueuesByAirport[apId] ?? [];
     let queueChanged = false;
+    let spawnedMidShiftUnique: IncomingFlightCard | null = null;
     const updatedQueue = queue.map((flt) => {
       if (
         flt.handlingStatus === 'runway_landing' &&
@@ -752,15 +926,121 @@ export function tickFlightHandling(
         nextShiftHandlingProfit += flt.netIncome;
         nextShiftFlightsCount += 1;
         nextShiftPassengersCount += flt.passengers;
-        nextAirports = nextAirports.map((ap) =>
-          ap.id === apId
-            ? {
-                ...ap,
-                flightsHandledTotal: ap.flightsHandledTotal + 1,
-                totalEarned: ap.totalEarned + flt.netIncome,
-              }
-            : ap
-        );
+
+        const targetAp = nextAirports.find((ap) => ap.id === apId);
+        if (targetAp) {
+          const onTime = flt.departedOnTime !== false;
+          const cKey =
+            flt.contractKey ?? getFlightContractKey(flt.airlineNameEn, flt.aircraftCode);
+          const currentContract = getAirportContractProgress(targetAp, cKey);
+          const currentRep = getAirportReputation(targetAp);
+
+          let earnedXp = 0;
+          let nextTier: AirlineContractTier = currentContract.tier;
+          let nextCycles = currentContract.cycles;
+          let completedTier = false;
+          const completedTierNum = currentContract.tier;
+          let nextRep = currentRep;
+
+          if (onTime) {
+            const xpCalc = computeFlightXpBreakdown(
+              currentContract.tier,
+              flt.category,
+              Boolean(flt.isUniqueArrival)
+            );
+            const incremented = currentContract.cycles + 1;
+            completedTier = incremented >= CONTRACT_CYCLES_PER_TIER;
+            earnedXp =
+              xpCalc.perFlightXp +
+              (completedTier ? xpCalc.tierCompletionBonusXp : 0) +
+              xpCalc.uniqueBonusXp;
+            nextTier =
+              completedTier && currentContract.tier < 5
+                ? ((currentContract.tier + 1) as AirlineContractTier)
+                : currentContract.tier;
+            nextCycles = completedTier ? 0 : incremented;
+            nextRep = Math.min(100, currentRep + (flt.isUniqueArrival ? 4 : 3));
+          } else {
+            nextRep = Math.max(25, currentRep - 4);
+          }
+
+          const nextXp = (targetAp.xp ?? 0) + earnedXp;
+          const updatedDraft: OwnedAirport = {
+            ...targetAp,
+            flightsHandledTotal: targetAp.flightsHandledTotal + 1,
+            totalEarned: targetAp.totalEarned + flt.netIncome,
+            xp: nextXp,
+            reputation: nextRep,
+            contractProgress: {
+              ...(targetAp.contractProgress ?? {}),
+              [cKey]: { tier: nextTier, cycles: nextCycles },
+            },
+          };
+          const lvlInfo = getAirportLevelInfo(updatedDraft);
+          let upgradedToStar: AirportStarTier | undefined;
+          if (lvlInfo.targetStarTier > updatedDraft.starTier) {
+            upgradedToStar = lvlInfo.targetStarTier;
+            updatedDraft.starTier = lvlInfo.targetStarTier;
+            const apDef = getWorldAirportDef(apId);
+            const starLabelBn =
+              upgradedToStar === 2 ? '২-স্টার রিজিয়নাল' : '৩-স্টার আন্তর্জাতিক';
+            const starLabelEn =
+              upgradedToStar === 2 ? '2-Star Regional' : '3-Star International';
+            nextTransactions = [
+              {
+                id: uid('tx'),
+                shift: state.currentShift,
+                category: 'Airport Upgrade',
+                descriptionBn: `${apDef.nameBn} (${apDef.iata}) → ${starLabelBn} (XP)`,
+                descriptionEn: `${apDef.nameEn} (${apDef.iata}) → ${starLabelEn} (XP)`,
+                amount: 0,
+                balanceAfter: Math.round(nextCash),
+              },
+              ...nextTransactions,
+            ].slice(0, 120);
+          }
+
+          nextAirports = nextAirports.map((ap) => (ap.id === apId ? updatedDraft : ap));
+
+          departedEvents.push({
+            flight: flt,
+            airportId: apId,
+            onTime,
+            earnedXp,
+            newTier: nextTier,
+            newCycles: nextCycles,
+            completedTier,
+            completedTierNum,
+            upgradedToStar,
+            newLevel: lvlInfo.level,
+          });
+
+          // Surprise mid-shift Unique Arrival when airport reputation is high
+          const alreadyHasActiveUnique = queue.some(
+            (q) => q.isUniqueArrival && q.handlingStatus !== 'done'
+          );
+          if (
+            onTime &&
+            nextRep >= 72 &&
+            !alreadyHasActiveUnique &&
+            !spawnedMidShiftUnique &&
+            queue.length < 11
+          ) {
+            const surpriseRng = seededRand(
+              state.seed + nextShiftFlightsCount * 17 + Math.floor(now / 1000),
+              state.currentShift
+            );
+            if (surpriseRng() < (nextRep >= 85 ? 0.45 : 0.28)) {
+              spawnedMidShiftUnique = createUniqueArrivalCard(
+                state.currentShift,
+                updatedDraft,
+                surpriseRng
+              );
+              uniqueArrivals.push(spawnedMidShiftUnique);
+            }
+          }
+        }
+
         const tx: TransactionRecord = {
           id: uid('tx'),
           shift: state.currentShift,
@@ -785,7 +1065,9 @@ export function tickFlightHandling(
     });
 
     if (queueChanged) {
-      nextQueuesByAirport[apId] = updatedQueue;
+      nextQueuesByAirport[apId] = spawnedMidShiftUnique
+        ? [...updatedQueue, spawnedMidShiftUnique]
+        : updatedQueue;
     }
   }
 
@@ -843,6 +1125,9 @@ export function tickFlightHandling(
         usesDailyFreeCrew,
         handlingStartedAt: now,
         handlingEndsAt: now + durationMs,
+        scheduledDepartureAt:
+          flt.scheduledDepartureAt ??
+          now + Math.round(flt.handlingMinutes * MS_PER_GAME_MINUTE) + 75000,
       };
 
       nextQueuesByAirport[apId] = queue.map((item) =>
@@ -887,6 +1172,8 @@ export function tickFlightHandling(
     landedFlights,
     autoStartedFlights,
     departedFlights,
+    departedEvents,
+    uniqueArrivals,
   };
 }
 
@@ -922,6 +1209,11 @@ export function takeoffFlight(
     };
   }
 
+  const departedOnTime =
+    typeof flight.scheduledDepartureAt === 'number'
+      ? now <= flight.scheduledDepartureAt
+      : true;
+
   const nextQueue = queue.map((f) =>
     f.id === flightId
       ? {
@@ -930,6 +1222,7 @@ export function takeoffFlight(
           assignedRunwayIndex: runwayIdx,
           runwayStartedAt: now,
           runwayEndsAt: now + RUNWAY_TRAVERSAL_MS,
+          departedOnTime,
         }
       : f
   );
@@ -1308,8 +1601,13 @@ export function upgradeAirportStar(state: GameState, airportId: string): EngineR
   }
 
   const nextCash = Math.round(state.cash - cost);
+  const minXpForStar = getTotalXpForLevelStart(
+    nextTier === 2 ? STAR_2_LEVEL : STAR_3_LEVEL
+  );
   const updatedAirports = state.airports.map((a) =>
-    a.id === airportId ? { ...a, starTier: nextTier } : a
+    a.id === airportId
+      ? { ...a, starTier: nextTier, xp: Math.max(a.xp ?? 0, minXpForStar) }
+      : a
   );
   const updatedTarget = updatedAirports.find((a) => a.id === airportId) ?? updatedAirports[0];
   const updatedQueue = generateIncomingFlightsForAirport(
@@ -1535,6 +1833,9 @@ export function buyWorldAirport(state: GameState, airportId: string): EngineResu
     flightsHandledTotal: 0,
     totalEarned: 0,
     unlockedAtShift: state.currentShift,
+    xp: 0,
+    reputation: 68,
+    contractProgress: {},
   };
 
   const nextFlights = generateIncomingFlightsForAirport(

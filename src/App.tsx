@@ -5,6 +5,7 @@ import { DashboardView } from './components/game/DashboardView';
 import { FacilitiesView } from './components/game/FacilitiesView';
 import { FleetView } from './components/game/FleetView';
 import { GameShell } from './components/game/GameShell';
+import { GroundOpsView } from './components/game/GroundOpsView';
 import { ReportsView } from './components/game/ReportsView';
 import { TurnSummaryModal } from './components/game/TurnSummaryModal';
 import { VictoryModal } from './components/game/VictoryModal';
@@ -171,14 +172,52 @@ export function App() {
           'info'
         );
       }
-      if (result.departedFlights.length > 0) {
-        sound.cashIn();
-        const totalPay = result.departedFlights.reduce((s, f) => s + f.grossPayout, 0);
-        const codes = result.departedFlights.map((f) => f.aircraftCode).join(', ');
+      if (result.departedEvents.length > 0) {
+        const ev = result.departedEvents[0];
+        const upgraded = result.departedEvents.find((d) => d.upgradedToStar);
+        if (upgraded) {
+          sound.victory();
+          showToast(
+            lang === 'bn'
+              ? `⭐ এয়ারপোর্ট ${upgraded.upgradedToStar}-স্টারে উন্নীত হয়েছে (Level ${upgraded.newLevel})! +${ev.earnedXp} XP`
+              : `⭐ Airport upgraded to ${upgraded.upgradedToStar}-Star (Level ${upgraded.newLevel})! +${ev.earnedXp} XP`,
+            'success'
+          );
+        } else {
+          sound.cashIn();
+          const totalPay = result.departedFlights.reduce((s, f) => s + f.grossPayout, 0);
+          const totalXp = result.departedEvents.reduce((s, d) => s + d.earnedXp, 0);
+          const codes = result.departedFlights.map((f) => f.aircraftCode).join(', ');
+          if (!ev.onTime) {
+            showToast(
+              lang === 'bn'
+                ? `${codes} বিলম্বিত টেক অফ! +$${totalPay.toLocaleString()} (বিলম্বের কারণে XP পাওয়া যায়নি)`
+                : `${codes} delayed takeoff! +$${totalPay.toLocaleString()} (no XP earned)`,
+              'info'
+            );
+          } else if (ev.completedTier) {
+            showToast(
+              lang === 'bn'
+                ? `🎉 ${codes} টায়ার-${ev.completedTierNum} (১০/১০) সম্পন্ন! +$${totalPay.toLocaleString()} · +${totalXp} XP`
+                : `🎉 ${codes} Tier-${ev.completedTierNum} (10/10) complete! +$${totalPay.toLocaleString()} · +${totalXp} XP`,
+              'success'
+            );
+          } else {
+            showToast(
+              lang === 'bn'
+                ? `${codes} সময়মতো টেক অফ! +$${totalPay.toLocaleString()} · +${totalXp} XP (T${ev.newTier}: ${ev.newCycles}/10)`
+                : `${codes} on-time takeoff! +$${totalPay.toLocaleString()} · +${totalXp} XP (T${ev.newTier}: ${ev.newCycles}/10)`,
+              'success'
+            );
+          }
+        }
+      } else if (result.uniqueArrivals.length > 0) {
+        sound.click();
+        const uCodes = result.uniqueArrivals.map((u) => u.aircraftCode).join(', ');
         showToast(
           lang === 'bn'
-            ? `${codes} টেক অফ সম্পন্ন! (+$${totalPay.toLocaleString()})`
-            : `${codes} departed! (+$${totalPay.toLocaleString()})`,
+            ? `★ রেপুটেশন ভালো থাকায় ইউনিক এরাইভাল এসেছে: ${uCodes}`
+            : `★ High reputation triggered a Unique Arrival: ${uCodes}`,
           'success'
         );
       }
@@ -480,14 +519,22 @@ export function App() {
             onLandFlight={handleLandFlight}
             onDispatchFlight={handleDispatchFlight}
             onTakeoffFlight={handleTakeoffFlight}
-            onHireCrew={handleHireCrew}
-            onBuyEquipment={handleBuyEquipment}
             onNextShift={handleNextShift}
             onSwitchAirport={handleSwitchAirport}
             onUpgradeAirportStar={handleUpgradeAirportStar}
             onExpandGates={handleExpandGates}
             onUpgradeGateCategory={handleUpgradeGateCategory}
             onNavigate={setActiveTab}
+          />
+        )}
+
+        {activeTab === 'ground_ops' && (
+          <GroundOpsView
+            game={game}
+            language={lang}
+            onHireCrew={handleHireCrew}
+            onBuyEquipment={handleBuyEquipment}
+            onSwitchAirport={handleSwitchAirport}
           />
         )}
 

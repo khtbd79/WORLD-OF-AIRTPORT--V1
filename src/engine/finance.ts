@@ -7,6 +7,8 @@ import {
 import { getAircraftModel } from '../data/fleet';
 import {
   AircraftCategory,
+  AirlineContractProgress,
+  AirlineContractTier,
   AirportEconomicsSummary,
   AirportGate,
   AirportStarTier,
@@ -595,3 +597,141 @@ export function computeAirportEconomics(state: GameState): AirportEconomicsSumma
     totalFlightsHandledAllTime,
   };
 }
+
+export const CONTRACT_CYCLES_PER_TIER = 10;
+export const STAR_2_LEVEL = 5;
+export const STAR_3_LEVEL = 10;
+
+export function getXpNeededForLevel(level: number): number {
+  if (level <= 1) return 100;
+  return Math.round(100 + (level - 1) * 60 + Math.pow(level - 1, 2) * 20);
+}
+
+export function getTotalXpForLevelStart(targetLevel: number): number {
+  let sum = 0;
+  for (let lv = 1; lv < targetLevel; lv++) {
+    sum += getXpNeededForLevel(lv);
+  }
+  return sum;
+}
+
+export function getAirportLevelInfo(airport: OwnedAirport): {
+  xp: number;
+  level: number;
+  xpIntoLevel: number;
+  xpForNextLevel: number;
+  levelProgressPct: number;
+  starProgressPct: number;
+  targetStarTier: AirportStarTier;
+} {
+  const totalXp = Math.max(0, Math.round(airport.xp ?? 0));
+  let level = 1;
+  let remaining = totalXp;
+  let needed = getXpNeededForLevel(level);
+
+  while (remaining >= needed && level < 99) {
+    remaining -= needed;
+    level += 1;
+    needed = getXpNeededForLevel(level);
+  }
+
+  const levelProgressPct = Math.max(
+    0,
+    Math.min(100, Math.round((remaining / Math.max(1, needed)) * 100))
+  );
+
+  const targetStarTier: AirportStarTier =
+    level >= STAR_3_LEVEL ? 3 : level >= STAR_2_LEVEL ? 2 : 1;
+
+  let starProgressPct = levelProgressPct;
+  if (airport.starTier === 1) {
+    const startXp = 0;
+    const endXp = getTotalXpForLevelStart(STAR_2_LEVEL);
+    starProgressPct = Math.max(
+      0,
+      Math.min(100, Math.round(((totalXp - startXp) / Math.max(1, endXp - startXp)) * 100))
+    );
+  } else if (airport.starTier === 2) {
+    const startXp = getTotalXpForLevelStart(STAR_2_LEVEL);
+    const endXp = getTotalXpForLevelStart(STAR_3_LEVEL);
+    starProgressPct = Math.max(
+      0,
+      Math.min(100, Math.round(((totalXp - startXp) / Math.max(1, endXp - startXp)) * 100))
+    );
+  }
+
+  return {
+    xp: totalXp,
+    level,
+    xpIntoLevel: remaining,
+    xpForNextLevel: needed,
+    levelProgressPct,
+    starProgressPct,
+    targetStarTier,
+  };
+}
+
+export function getAirportReputation(airport: OwnedAirport): number {
+  return Math.max(0, Math.min(100, Math.round(airport.reputation ?? 68)));
+}
+
+export function getFlightContractKey(
+  airlineNameEn: string,
+  aircraftCode: string
+): string {
+  return `${airlineNameEn}::${aircraftCode}`;
+}
+
+export function getAirportContractProgress(
+  airport: OwnedAirport,
+  contractKey: string
+): AirlineContractProgress {
+  const entry = airport.contractProgress?.[contractKey];
+  if (!entry) return { tier: 1, cycles: 0 };
+  const tier = Math.max(1, Math.min(5, entry.tier)) as AirlineContractTier;
+  const cycles = Math.max(0, Math.min(CONTRACT_CYCLES_PER_TIER - 1, entry.cycles));
+  return { tier, cycles };
+}
+
+const XP_CATEGORY_SCALE: Record<AircraftCategory, number> = {
+  A: 1.0,
+  B: 1.2,
+  C: 1.4,
+  D: 1.6,
+  E: 1.85,
+  F: 2.1,
+  G: 2.4,
+};
+
+export function computeFlightXpBreakdown(
+  tier: AirlineContractTier,
+  category: AircraftCategory,
+  isUniqueArrival = false
+): {
+  perFlightXp: number;
+  tierCompletionBonusXp: number;
+  uniqueBonusXp: number;
+} {
+  const catScale = XP_CATEGORY_SCALE[category] ?? 1.0;
+  const perFlightBaseByTier: Record<AirlineContractTier, number> = {
+    1: 18,
+    2: 32,
+    3: 52,
+    4: 80,
+    5: 115,
+  };
+  const tierMilestoneByTier: Record<AirlineContractTier, number> = {
+    1: 90,
+    2: 220,
+    3: 420,
+    4: 700,
+    5: 1050,
+  };
+  const perFlightXp = Math.round(perFlightBaseByTier[tier] * catScale);
+  const tierCompletionBonusXp = Math.round(tierMilestoneByTier[tier] * catScale);
+  const uniqueBonusXp = isUniqueArrival
+    ? Math.round((220 + tier * 60) * catScale)
+    : 0;
+  return { perFlightXp, tierCompletionBonusXp, uniqueBonusXp };
+}
+

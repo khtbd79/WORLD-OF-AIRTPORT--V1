@@ -9,12 +9,13 @@ import {
   Settings,
   Star,
   TowerControl,
+  Wrench,
   X,
 } from 'lucide-react';
 import woaDirectorImg from '../../assets/images/woa_director_portrait_1797400835271.jpg';
 import { getWorldAirportDef, WORLD_AIRPORTS } from '../../data/airports';
 import { getT } from '../../data/i18n';
-import { computeAirportEconomics } from '../../engine/finance';
+import { computeAirportEconomics, getAirportLevelInfo } from '../../engine/finance';
 import { formatBalance } from '../../engine/prng';
 import { GameState, LanguageCode, NavSection } from '../../types/game';
 import { WorldOfAirportsLogo } from '../common/AviationVisuals';
@@ -48,7 +49,7 @@ export const GameShell: React.FC<GameShellProps> = ({
   const activeAp =
     game.airports.find((a) => a.id === game.activeAirportId) ?? game.airports[0];
   const activeDef = getWorldAirportDef(activeAp.id);
-  const airportLevel = Math.max(1, 1 + Math.floor(activeAp.flightsHandledTotal / 4));
+  const levelInfo = getAirportLevelInfo(activeAp);
 
   const navItems: {
     id: NavSection;
@@ -56,11 +57,14 @@ export const GameShell: React.FC<GameShellProps> = ({
     icon: React.FC<{ className?: string }>;
   }[] = [
     { id: 'tower', label: t.nav.tower, icon: TowerControl },
+    { id: 'ground_ops', label: t.nav.groundOps, icon: Wrench },
     { id: 'airports', label: t.nav.airports, icon: Globe2 },
     { id: 'fleet', label: t.nav.fleet, icon: Plane },
     { id: 'facilities', label: t.nav.facilities, icon: Building2 },
     { id: 'reports', label: t.nav.reports, icon: BarChart3 },
   ];
+
+  const bottomNavItems = navItems.filter((item) => item.id !== 'airports');
 
   const handleNav = (id: NavSection) => {
     onSelectTab(id);
@@ -96,7 +100,7 @@ export const GameShell: React.FC<GameShellProps> = ({
                   {activeAp.iata}
                 </span>
                 <span className="font-mono text-xs font-bold text-white/85">
-                  Level {airportLevel}
+                  Level {levelInfo.level}
                 </span>
               </div>
               <div className="mt-1 flex items-center gap-1">
@@ -111,7 +115,13 @@ export const GameShell: React.FC<GameShellProps> = ({
                   />
                 ))}
               </div>
-              <div className="mt-0.5 text-xs font-semibold text-white/80 truncate">
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  style={{ width: `${levelInfo.starProgressPct}%` }}
+                  className="h-full rounded-full bg-[#F7CA44] transition-all duration-300"
+                />
+              </div>
+              <div className="mt-1 text-xs font-semibold text-white/80 truncate">
                 {language === 'bn' ? activeDef.nameBn : activeDef.nameEn}
               </div>
             </div>
@@ -247,27 +257,38 @@ export const GameShell: React.FC<GameShellProps> = ({
               </button>
 
               <div className="grid grid-cols-2 sm:flex items-stretch gap-2.5 flex-1 sm:flex-initial min-w-0">
-                {/* DAC Level 1 + Stars */}
+                {/* DAC Level + Stars + XP Fill Bar */}
                 <div className="h-[52px] rounded-2xl bg-[#232C3A] border border-white/10 px-3.5 flex flex-col justify-center">
                   <div className="flex items-center gap-1.5 leading-none whitespace-nowrap">
                     <span className="font-mono text-sm sm:text-base font-extrabold text-white">
                       {activeAp.iata}
                     </span>
                     <span className="font-mono text-xs sm:text-sm font-bold text-white/85">
-                      Level {airportLevel}
+                      Level {levelInfo.level}
                     </span>
                   </div>
-                  <div className="mt-1.5 flex items-center gap-1">
-                    {[1, 2, 3].map((starNum) => (
-                      <Star
-                        key={starNum}
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          starNum <= activeAp.starTier
-                            ? 'fill-[#F7CA44] text-[#F7CA44]'
-                            : 'text-white/25'
-                        }`}
+                  <div className="mt-1 flex items-center gap-2">
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {[1, 2, 3].map((starNum) => (
+                        <Star
+                          key={starNum}
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            starNum <= activeAp.starTier
+                              ? 'fill-[#F7CA44] text-[#F7CA44]'
+                              : 'text-white/25'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div
+                      title={`${levelInfo.xpIntoLevel}/${levelInfo.xpForNextLevel} XP`}
+                      className="h-1.5 flex-1 min-w-[28px] overflow-hidden rounded-full bg-white/15"
+                    >
+                      <div
+                        style={{ width: `${levelInfo.starProgressPct}%` }}
+                        className="h-full rounded-full bg-[#F7CA44] transition-all duration-300"
                       />
-                    ))}
+                    </div>
                   </div>
                 </div>
 
@@ -318,22 +339,24 @@ export const GameShell: React.FC<GameShellProps> = ({
         </main>
       </div>
 
-      {/* Mobile Bottom Dock */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#10151D]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-5 px-1 py-1.5">
-        {navItems.map((item) => {
+      {/* Mobile Bottom Dock (Icon-only) */}
+      <nav className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#10151D]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-5 px-2 py-2">
+        {bottomNavItems.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (
             <button
               key={item.id}
               type="button"
+              aria-label={item.label}
               onClick={() => handleNav(item.id)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-xs font-bold transition-colors ${
-                active ? 'text-[#F7CA44]' : 'text-white/75'
+              className={`flex items-center justify-center py-2.5 rounded-xl transition-colors ${
+                active
+                  ? 'text-[#F7CA44] bg-[#F7CA44]/10'
+                  : 'text-white/75 hover:text-white'
               }`}
             >
-              <Icon className="h-4.5 w-4.5" />
-              <span className="truncate max-w-full px-1">{item.label}</span>
+              <Icon className="h-5 w-5" />
             </button>
           );
         })}

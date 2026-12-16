@@ -8,6 +8,7 @@ export type GameScreen =
 
 export type NavSection =
   | 'tower'
+  | 'ground_ops'
   | 'airports'
   | 'fleet'
   | 'facilities'
@@ -16,7 +17,13 @@ export type NavSection =
 export type LanguageCode = 'bn' | 'en';
 
 export type AirportStarTier = 1 | 2 | 3; // 1 = আঞ্চলিক (Local), 2 = রিজিয়নাল (Regional), 3 = আন্তর্জাতিক (International)
+export type AirlineContractTier = 1 | 2 | 3 | 4 | 5;
 export type AircraftRole = 'passenger' | 'cargo' | 'vip';
+
+export interface AirlineContractProgress {
+  tier: AirlineContractTier;
+  cycles: number; // 0..10
+}
 
 export type AircraftCategory = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 
@@ -96,6 +103,9 @@ export interface OwnedAirport {
   flightsHandledTotal: number;
   totalEarned: number;
   unlockedAtShift: number;
+  xp?: number;
+  reputation?: number; // 0..100
+  contractProgress?: Record<string, AirlineContractProgress>;
 }
 
 export interface AircraftModel {
@@ -166,6 +176,10 @@ export interface IncomingFlightCard {
   usesDailyFreeCrew?: boolean;
   handlingStartedAt?: number;
   handlingEndsAt?: number;
+  contractKey?: string;
+  scheduledDepartureAt?: number;
+  departedOnTime?: boolean;
+  isUniqueArrival?: boolean;
 }
 
 export interface TransactionRecord {

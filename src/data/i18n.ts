@@ -20,7 +20,7 @@ export const I18N = {
       howToPlay: 'কীভাবে খেলবেন',
       settings: 'সেটিংস',
       about: 'সম্পর্কে',
-      langLabel: 'বাংলা (Bangla)',
+      langLabel: 'বাংলা',
       langEnLabel: 'English',
     },
     selector: {
@@ -32,6 +32,7 @@ export const I18N = {
     },
     nav: {
       tower: 'কন্ট্রোল টাওয়ার',
+      groundOps: 'ক্রু ও যন্ত্রাংশ',
       airports: 'বিশ্ব এয়ারপোর্ট',
       fleet: 'আমার বিমান',
       facilities: 'টার্মিনাল সেবা',
@@ -197,7 +198,7 @@ export const I18N = {
       howToPlay: 'How to Play',
       settings: 'Settings',
       about: 'About',
-      langLabel: 'বাংলা (Bangla)',
+      langLabel: 'বাংলা',
       langEnLabel: 'English',
     },
     selector: {
@@ -209,6 +210,7 @@ export const I18N = {
     },
     nav: {
       tower: 'Control Tower',
+      groundOps: 'Crew & Gear',
       airports: 'World Airports',
       fleet: 'My Aircraft',
       facilities: 'Facilities',

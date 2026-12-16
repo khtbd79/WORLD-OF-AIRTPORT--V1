@@ -19,27 +19,27 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { getWorldAirportDef, GROUND_EQUIPMENT } from '../../data/airports';
+import { getWorldAirportDef } from '../../data/airports';
 import { getT } from '../../data/i18n';
 import {
   computeAirportShiftPassiveIncome,
   computeAirportShiftUpkeep,
-  computeCrewHireCost,
+  computeFlightXpBreakdown,
   computeGateCategoryUpgradeCost,
   computeGateUnlockCostForNumber,
   computeHandlingStepBreakdown,
+  CONTRACT_CYCLES_PER_TIER,
   DAILY_FREE_CREW_AMOUNT,
   findFreeCompatibleGate,
+  getAirportContractProgress,
   getAirportFlightBonusMultiplier,
   getAirportGates,
   getAirportGatesCount,
   getAirportHandlingStats,
   getDailyFreeCrewStatus,
-  getEquipmentOwnedCount,
+  getFlightContractKey,
   getNextGateCategory,
   HandlingStepId,
-  MAX_EQUIPMENT_PER_AIRPORT,
-  MAX_PERMANENT_CREW,
 } from '../../engine/finance';
 import {
   findFreeRunwayIndex,
@@ -50,7 +50,6 @@ import { formatCurrency } from '../../engine/prng';
 import {
   AirportStarTier,
   GameState,
-  GroundEquipmentId,
   LanguageCode,
   NavSection,
 } from '../../types/game';
@@ -58,8 +57,6 @@ import {
   AircraftSilhouetteBadge,
   AirportHubIllustration,
   AirportStandIllustration,
-  GroundCrewImage,
-  GroundEquipmentImage,
   RunwayStripVisual,
 } from '../common/AviationVisuals';
 
@@ -69,8 +66,6 @@ interface DashboardViewProps {
   onLandFlight: (flightId: string, preferredGateId?: string) => void;
   onDispatchFlight: (flightId: string) => void;
   onTakeoffFlight: (flightId: string) => void;
-  onHireCrew: (airportId: string) => void;
-  onBuyEquipment: (airportId: string, eqId: GroundEquipmentId) => void;
   onNextShift: () => void;
   onSwitchAirport: (airportId: string) => void;
   onUpgradeAirportStar: (airportId: string) => void;
@@ -135,8 +130,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onLandFlight,
   onDispatchFlight,
   onTakeoffFlight,
-  onHireCrew,
-  onBuyEquipment,
   onNextShift,
   onSwitchAirport,
   onUpgradeAirportStar: _onUpgradeAirportStar,
@@ -186,12 +179,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     (getAirportFlightBonusMultiplier(activeAp) - 1) * 100
   );
 
-  const { totalCrew, busyCrew, freeCrew } = getAirportHandlingStats(
-    activeAp,
-    activeQueue
-  );
+  const { freeCrew } = getAirportHandlingStats(activeAp, activeQueue);
   const dailyFree = getDailyFreeCrewStatus(game, now);
-  const crewHireCost = computeCrewHireCost(activeAp);
 
   const remainingFlights = activeQueue.filter((f) => f.handlingStatus !== 'done');
   const waitingLandingFlights = activeQueue.filter(
@@ -469,126 +458,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </section>
       )}
-
-      {/* Ground Crew & Equipment Operations Panel (Clean cards with clear 3D images) */}
-      <section className="rounded-3xl bg-[#1C2430] border border-white/10 p-4 sm:p-5 space-y-3.5 shadow-lg">
-        {/* Crew Card with Image — Direct Buy + 24h Free Crew (No Renting) */}
-        <div className="rounded-2xl bg-[#151C26] border border-white/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-          <div className="flex items-center gap-3.5">
-            <GroundCrewImage className="h-16 w-16 border border-white/10" />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-base font-bold text-white">
-                  {t.tower.crewLabel}
-                </span>
-                <span className="inline-flex h-8 min-w-[72px] items-center justify-center rounded-lg border border-[#169C5E]/40 bg-[#169C5E]/20 px-2.5 font-mono text-sm font-extrabold text-[#34D399] tabular-nums">
-                  {freeCrew}/{totalCrew}
-                </span>
-                <span
-                  className={`inline-flex h-8 min-w-[72px] items-center justify-center rounded-lg border px-2.5 text-sm font-extrabold tabular-nums transition-colors ${
-                    dailyFree.availableCount > 0 || dailyFree.inUseFlightId
-                      ? 'border-sky-400/50 bg-sky-500/25 text-sky-200'
-                      : 'border-white/15 bg-white/5 text-white/40'
-                  }`}
-                >
-                  {language === 'bn'
-                    ? `ফ্রি ${DAILY_FREE_CREW_AMOUNT}`
-                    : `Free ${DAILY_FREE_CREW_AMOUNT}`}
-                </span>
-              </div>
-
-              {(busyCrew > 0 || dailyFree.inUseFlightId) && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs font-bold tabular-nums">
-                  {busyCrew > 0 && (
-                    <span className="rounded-lg bg-[#F7CA44]/20 px-2 py-0.5 text-[#F7CA44]">
-                      {busyCrew} {t.tower.crewBusy}
-                    </span>
-                  )}
-                  {dailyFree.inUseFlightId && (
-                    <span className="rounded-lg bg-sky-500/20 px-2 py-0.5 text-sky-300">
-                      {language === 'bn' ? 'ফ্রি ৩ কাজে আছে' : 'Free 3 Active'}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={
-              activeAp.permanentCrew >= MAX_PERMANENT_CREW || game.cash < crewHireCost
-            }
-            onClick={() => onHireCrew(activeAp.id)}
-            className={`min-h-[42px] rounded-xl px-4 py-2 text-xs sm:text-sm font-bold tabular-nums transition-colors ${
-              activeAp.permanentCrew < MAX_PERMANENT_CREW && game.cash >= crewHireCost
-                ? 'bg-[#F7CA44] hover:bg-[#EBBF36] text-[#26201C]'
-                : 'bg-white/5 text-white/35 cursor-not-allowed'
-            }`}
-          >
-            +1 {t.tower.hireCrewBtn} · {formatCurrency(crewHireCost)}
-          </button>
-        </div>
-
-        {/* 4 Ground Equipment Cards with Clear Images and 0/50 Limits */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {GROUND_EQUIPMENT.map((eq) => {
-            const ownedCount = getEquipmentOwnedCount(activeAp, eq.id);
-            const isMaxed = ownedCount >= MAX_EQUIPMENT_PER_AIRPORT;
-            const canBuy = !isMaxed && game.cash >= eq.buyCost;
-            const eqTitle = language === 'bn' ? eq.nameBn : eq.nameEn;
-
-            return (
-              <div
-                key={eq.id}
-                className={`rounded-2xl p-3.5 border flex items-center gap-3.5 transition-colors ${
-                  ownedCount > 0
-                    ? 'bg-[#13251E] border-[#169C5E]/45'
-                    : 'bg-[#151C26] border-white/10'
-                }`}
-              >
-                <GroundEquipmentImage
-                  id={eq.id}
-                  alt={eqTitle}
-                  className="h-16 w-16 border border-white/10"
-                />
-
-                <div className="flex-1 min-w-0 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm sm:text-base font-bold text-white truncate">
-                      {eqTitle}
-                    </span>
-                    <span
-                      className={`rounded-lg px-2.5 py-0.5 font-mono text-xs sm:text-sm font-extrabold tabular-nums shrink-0 ${
-                        ownedCount > 0
-                          ? 'bg-[#169C5E]/25 text-[#34D399]'
-                          : 'bg-white/10 text-white/85'
-                      }`}
-                    >
-                      {ownedCount}/{MAX_EQUIPMENT_PER_AIRPORT}
-                    </span>
-                  </div>
-
-                  {!isMaxed && (
-                    <button
-                      type="button"
-                      disabled={!canBuy}
-                      onClick={() => onBuyEquipment(activeAp.id, eq.id)}
-                      className={`w-full min-h-[38px] rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold tabular-nums transition-colors ${
-                        canBuy
-                          ? 'bg-[#F7CA44] hover:bg-[#EBBF36] text-[#26201C]'
-                          : 'bg-white/5 text-white/35 cursor-not-allowed'
-                      }`}
-                    >
-                      {t.tower.buyGearBtn} {formatCurrency(eq.buyCost)}
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
 
       {/* Tactical Flight Dispatch & Apron Board */}
       <section className="space-y-4">
@@ -967,19 +836,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                                 <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-white text-[#1D2634] font-mono text-[10px] font-black leading-none shrink-0">
                                                   {occupyingFlight.category}
                                                 </span>
-                                                {occupyingFlight.role === 'cargo' ||
-                                                occupyingFlight.passengers === 0 ? (
-                                                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-white/90">
-                                                    <Package className="h-3 w-3 text-white/75" />
-                                                    {occupyingFlight.cargoTons}T
-                                                  </span>
-                                                ) : (
-                                                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-white/90">
-                                                    <Users className="h-3 w-3 text-white/75" />
-                                                    PAX-{occupyingFlight.passengers}
-                                                  </span>
-                                                )}
-                                              </div>
+                                                  {occupyingFlight.role === 'cargo' ||
+                                                  occupyingFlight.passengers === 0 ? (
+                                                    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-white/90">
+                                                      <Package className="h-3 w-3 text-white/75" />
+                                                      {occupyingFlight.cargoTons}T
+                                                    </span>
+                                                  ) : (
+                                                    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-white/90">
+                                                      <Users className="h-3 w-3 text-white/75" />
+                                                      PAX-{occupyingFlight.passengers}
+                                                    </span>
+                                                  )}
+                                                  {(() => {
+                                                    const cKey =
+                                                      occupyingFlight.contractKey ??
+                                                      getFlightContractKey(
+                                                        occupyingFlight.airlineNameEn,
+                                                        occupyingFlight.aircraftCode
+                                                      );
+                                                    const cp = getAirportContractProgress(
+                                                      activeAp,
+                                                      cKey
+                                                    );
+                                                    return (
+                                                      <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#F7CA44] tabular-nums">
+                                                        T{cp.tier}·{cp.cycles}/{CONTRACT_CYCLES_PER_TIER}
+                                                      </span>
+                                                    );
+                                                  })()}
+                                                </div>
 
                                               {isStandLanding ? (
                                                 <span className="inline-flex items-center gap-1 rounded-md bg-[#F7CA44]/20 px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-[#F7CA44] tabular-nums">
@@ -1193,83 +1079,135 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {waitingTakeoffFlights.map((flt) => (
-                      <div
-                        key={flt.id}
-                        onClick={() => {
-                          if (isAnyRunwayFree) {
-                            onTakeoffFlight(flt.id);
-                          }
-                        }}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
+                    {waitingTakeoffFlights.map((flt) => {
+                      const cKey =
+                        flt.contractKey ??
+                        getFlightContractKey(flt.airlineNameEn, flt.aircraftCode);
+                      const cp = getAirportContractProgress(activeAp, cKey);
+                      const xpCalc = computeFlightXpBreakdown(
+                        cp.tier,
+                        flt.category,
+                        Boolean(flt.isUniqueArrival)
+                      );
+                      const isTenth = cp.cycles + 1 >= CONTRACT_CYCLES_PER_TIER;
+                      const expectedXp =
+                        xpCalc.perFlightXp +
+                        (isTenth ? xpCalc.tierCompletionBonusXp : 0) +
+                        xpCalc.uniqueBonusXp;
+                      const onTimeRemainingSec =
+                        typeof flt.scheduledDepartureAt === 'number'
+                          ? Math.ceil((flt.scheduledDepartureAt - now) / 1000)
+                          : null;
+                      const isOnTime =
+                        onTimeRemainingSec === null || onTimeRemainingSec >= 0;
+
+                      return (
+                        <div
+                          key={flt.id}
+                          onClick={() => {
                             if (isAnyRunwayFree) {
                               onTakeoffFlight(flt.id);
                             }
-                          }
-                        }}
-                        className="rounded-2xl bg-[#222B3A] border border-[#169C5E]/60 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-[#283345] transition-colors text-white"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2 font-mono text-sm font-extrabold">
-                            <span className="text-white">{flt.aircraftCode}</span>
-                            <span className="text-[#34D399]">
-                              {flt.destinationIata} → {flt.originIata}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white text-[#1D2634] font-mono text-xs font-black leading-none shrink-0">
-                              {flt.category}
-                            </span>
-                            {flt.role === 'cargo' || flt.passengers === 0 ? (
-                              <>
-                                <Package className="h-4 w-4 text-white/80" />
-                                <span className="font-mono text-xs font-extrabold text-white/90 tabular-nums">
-                                  {flt.cargoTons}T
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <Users className="h-4 w-4 text-white/80" />
-                                <span className="font-mono text-xs font-extrabold text-white/90 tabular-nums">
-                                  PAX-{flt.passengers}
-                                </span>
-                              </>
-                            )}
-                            <span className="font-mono text-xs font-extrabold text-[#34D399] tabular-nums">
-                              +{formatCurrency(flt.grossPayout)}
-                            </span>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          aria-label="Takeoff"
-                          disabled={!isAnyRunwayFree}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onTakeoffFlight(flt.id);
                           }}
-                          className={`inline-flex h-10 w-12 items-center justify-center rounded-xl shrink-0 transition-colors ${
-                            isAnyRunwayFree
-                              ? 'bg-[#169C5E] hover:bg-[#138550] text-white shadow-sm'
-                              : 'bg-[#333E52] text-white/60 cursor-not-allowed'
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              if (isAnyRunwayFree) {
+                                onTakeoffFlight(flt.id);
+                              }
+                            }
+                          }}
+                          className={`rounded-2xl bg-[#222B3A] border px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-[#283345] transition-colors text-white ${
+                            flt.isUniqueArrival
+                              ? 'border-[#F7CA44]'
+                              : 'border-[#169C5E]/60'
                           }`}
                         >
-                          {isAnyRunwayFree ? (
-                            <PlaneTakeoff className="h-5 w-5" />
-                          ) : (
-                            <Clock className="h-4 w-4" />
-                          )}
-                        </button>
-                      </div>
-                    ))}
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2 font-mono text-sm font-extrabold">
+                              <span className="text-white">{flt.aircraftCode}</span>
+                              <span className="text-[#34D399]">
+                                {flt.destinationIata} → {flt.originIata}
+                              </span>
+                              {flt.isUniqueArrival && (
+                                <span className="inline-flex items-center gap-0.5 rounded-md bg-[#F7CA44] px-1.5 py-0.5 text-[10px] font-black text-[#1D2634]">
+                                  ★ {language === 'bn' ? 'ইউনিক' : 'UNIQUE'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white text-[#1D2634] font-mono text-xs font-black leading-none shrink-0">
+                                {flt.category}
+                              </span>
+                              {flt.role === 'cargo' || flt.passengers === 0 ? (
+                                <>
+                                  <Package className="h-4 w-4 text-white/80" />
+                                  <span className="font-mono text-xs font-extrabold text-white/90 tabular-nums">
+                                    {flt.cargoTons}T
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <Users className="h-4 w-4 text-white/80" />
+                                  <span className="font-mono text-xs font-extrabold text-white/90 tabular-nums">
+                                    PAX-{flt.passengers}
+                                  </span>
+                                </>
+                              )}
+                              <span className="font-mono text-xs font-extrabold text-[#34D399] tabular-nums">
+                                +{formatCurrency(flt.grossPayout)}
+                              </span>
+                              <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#F7CA44] tabular-nums">
+                                T{cp.tier} · {cp.cycles}/{CONTRACT_CYCLES_PER_TIER}
+                              </span>
+                              {isOnTime ? (
+                                <span className="rounded-md bg-[#169C5E]/25 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#34D399] tabular-nums">
+                                  +{expectedXp} XP
+                                  {onTimeRemainingSec !== null
+                                    ? ` · ${onTimeRemainingSec}s`
+                                    : ''}
+                                </span>
+                              ) : (
+                                <span className="rounded-md bg-[#DC2626]/25 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#FCA5A5]">
+                                  {language === 'bn' ? 'বিলম্বিত' : 'Delayed'}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            aria-label="Takeoff"
+                            disabled={!isAnyRunwayFree}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onTakeoffFlight(flt.id);
+                            }}
+                            className={`inline-flex h-10 w-12 items-center justify-center rounded-xl shrink-0 transition-colors ${
+                              isAnyRunwayFree
+                                ? 'bg-[#169C5E] hover:bg-[#138550] text-white shadow-sm'
+                                : 'bg-[#333E52] text-white/60 cursor-not-allowed'
+                            }`}
+                          >
+                            {isAnyRunwayFree ? (
+                              <PlaneTakeoff className="h-5 w-5" />
+                            ) : (
+                              <Clock className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
 
                     {waitingLandingFlights.map((flt) => {
                       const landState = getLandingBlockState(flt);
+                      const cKey =
+                        flt.contractKey ??
+                        getFlightContractKey(flt.airlineNameEn, flt.aircraftCode);
+                      const cp = getAirportContractProgress(activeAp, cKey);
+
                       return (
                         <div
                           key={flt.id}
@@ -1289,9 +1227,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             }
                           }}
                           className={`rounded-2xl bg-[#222B3A] border px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors text-white ${
-                            landState === null
-                              ? 'border-[#F7CA44]/40 hover:bg-[#283345]'
-                              : 'border-white/10 hover:bg-[#283345]'
+                            flt.isUniqueArrival
+                              ? 'border-[#F7CA44] ring-1 ring-[#F7CA44]/40 hover:bg-[#283345]'
+                              : landState === null
+                                ? 'border-[#F7CA44]/40 hover:bg-[#283345]'
+                                : 'border-white/10 hover:bg-[#283345]'
                           }`}
                         >
                           <div className="min-w-0 space-y-1">
@@ -1300,8 +1240,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               <span className="text-[#F7CA44]">
                                 {flt.originIata} → {flt.destinationIata}
                               </span>
+                              {flt.isUniqueArrival && (
+                                <span className="inline-flex items-center gap-0.5 rounded-md bg-[#F7CA44] px-1.5 py-0.5 text-[10px] font-black text-[#1D2634]">
+                                  ★ {language === 'bn' ? 'ইউনিক' : 'UNIQUE'}
+                                </span>
+                              )}
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white text-[#1D2634] font-mono text-xs font-black leading-none shrink-0">
                                 {flt.category}
                               </span>
@@ -1319,6 +1264,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     PAX-{flt.passengers}
                                   </span>
                                 </>
+                              )}
+                              <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#F7CA44] tabular-nums">
+                                T{cp.tier} · {cp.cycles}/{CONTRACT_CYCLES_PER_TIER}
+                              </span>
+                              {flt.isUniqueArrival && (
+                                <span className="font-mono text-xs font-extrabold text-[#34D399] tabular-nums">
+                                  +{formatCurrency(flt.grossPayout)}
+                                </span>
                               )}
                             </div>
                           </div>
