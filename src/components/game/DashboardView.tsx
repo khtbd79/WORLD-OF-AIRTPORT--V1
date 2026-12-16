@@ -224,7 +224,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       gateOccupancyMap.set(f.assignedGateId, f);
     }
   }
-  const freeGatesCount = gates.filter((g) => !gateOccupancyMap.has(g.id)).length;
 
   const hasAnyLandableOrActive = activeQueue.some(
     (f) =>
@@ -248,8 +247,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const slideStands = (direction: 'left' | 'right') => {
     const el = standSliderRef.current;
     if (!el) return;
-    el.scrollBy({
-      left: direction === 'left' ? -162 : 162,
+    const slideWidth = el.clientWidth;
+    if (slideWidth <= 0) return;
+    const currentIndex = Math.round(el.scrollLeft / slideWidth);
+    const nextIndex = Math.max(
+      0,
+      Math.min(def.maxGates - 1, currentIndex + (direction === 'left' ? -1 : 1))
+    );
+    const targetChild = el.children[nextIndex] as HTMLElement | undefined;
+    el.scrollTo({
+      left: targetChild ? targetChild.offsetLeft : nextIndex * slideWidth,
       behavior: 'smooth',
     });
   };
@@ -266,6 +273,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   useEffect(() => {
     setSelectedRunwayIdx(null);
+    if (standSliderRef.current) {
+      standSliderRef.current.scrollLeft = 0;
+    }
   }, [activeAp.id]);
 
   useEffect(() => {
@@ -784,8 +794,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <div className="text-center space-y-1">
                             <div className="text-sm font-extrabold text-[#26201C] tabular-nums">
                               {language === 'bn'
-                                ? `স্ট্যান্ড: ${freeGatesCount}/${gates.length}`
-                                : `Stands: ${freeGatesCount}/${gates.length}`}
+                                ? `স্ট্যান্ড: ${gatesCount}/${def.maxGates}`
+                                : `Stands: ${gatesCount}/${def.maxGates}`}
                             </div>
                             {selectedGateId && (
                               <div>
@@ -810,7 +820,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                             <div
                               ref={standSliderRef}
-                              className="flex-1 flex items-stretch gap-2.5 overflow-x-auto scroll-smooth touch-pan-x py-1.5 px-[calc(50%-76px)] snap-x snap-mandatory [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                              className="flex-1 min-w-0 flex items-stretch gap-0 overflow-x-auto overflow-y-hidden scroll-smooth touch-pan-x snap-x snap-mandatory [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
                             >
                               {Array.from({ length: def.maxGates }, (_, i) => i + 1).map(
                                 (standNum) => {
@@ -863,12 +873,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                             }
                                           }
                                         }}
-                                        className="shrink-0 snap-center w-[152px] px-1.5 py-1 transition-all text-center flex flex-col justify-between gap-2 cursor-pointer"
+                                        className="w-full shrink-0 snap-center snap-always overflow-hidden px-3 py-2 transition-all text-center flex flex-col items-center justify-between gap-2 cursor-pointer"
                                       >
                                         <AirportStandIllustration
                                           occupied={Boolean(occupyingFlight)}
                                           selected={isChosenStand}
-                                          className="h-24 w-full mx-auto"
+                                          className="h-24 w-full max-w-[164px] mx-auto"
                                         />
 
                                         <div className="flex items-center justify-center gap-1.5 pt-0.5">
@@ -899,7 +909,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                                 ownedGate.id
                                               );
                                             }}
-                                            className={`w-full rounded-xl px-2 py-1.5 font-mono text-[11px] font-extrabold tabular-nums transition-colors ${
+                                            className={`w-full max-w-[164px] rounded-xl px-2 py-1.5 font-mono text-[11px] font-extrabold tabular-nums transition-colors ${
                                               canUpgrade
                                                 ? 'bg-[#F7CA44] hover:bg-[#EBBF36] text-[#1D2634] shadow-sm'
                                                 : 'bg-[#E6D5C1] text-[#6E6359] cursor-not-allowed'
@@ -909,7 +919,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                             {formatCurrency(upgradeCost)}
                                           </button>
                                         ) : (
-                                          <div className="rounded-xl bg-[#169C5E]/20 px-2 py-1 text-center font-mono text-[11px] font-extrabold text-[#166534]">
+                                          <div className="w-full max-w-[164px] rounded-xl bg-[#169C5E]/20 px-2 py-1 text-center font-mono text-[11px] font-extrabold text-[#166534]">
                                             MAX G
                                           </div>
                                         )}
@@ -926,17 +936,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                   return (
                                     <div
                                       key={`stand-${standNum}`}
-                                      className="shrink-0 snap-center w-[152px] px-1.5 py-1 text-[#26201C] flex flex-col justify-between gap-2 text-center"
+                                      className="w-full shrink-0 snap-center snap-always overflow-hidden px-3 py-2 text-[#26201C] flex flex-col items-center justify-between gap-2 text-center"
                                     >
-                                      <div className="relative">
-                                        <AirportStandIllustration
-                                          locked
-                                          className="h-24 w-full mx-auto"
-                                        />
-                                        <span className="absolute top-1 right-1 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#26201C]/80 text-white shadow">
-                                          <Lock className="h-3 w-3" />
-                                        </span>
-                                      </div>
+                                      <AirportStandIllustration
+                                        locked
+                                        className="h-24 w-full max-w-[164px] mx-auto"
+                                      />
 
                                       <div className="flex items-center justify-center pt-0.5">
                                         <span className="font-mono text-sm font-extrabold text-[#4A423C]">
@@ -950,7 +955,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                         onClick={() =>
                                           onExpandGates(activeAp.id, standNum)
                                         }
-                                        className={`w-full rounded-xl px-2 py-1.5 font-mono text-[11px] font-extrabold tabular-nums transition-colors ${
+                                        className={`w-full max-w-[164px] rounded-xl px-2 py-1.5 font-mono text-[11px] font-extrabold tabular-nums transition-colors ${
                                           canBuyStand
                                             ? 'bg-[#169C5E] hover:bg-[#138550] text-white shadow-sm'
                                             : 'bg-[#E6D5C1] text-[#6E6359] cursor-not-allowed'
