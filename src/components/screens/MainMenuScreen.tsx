@@ -3,7 +3,7 @@ import { ChevronDown, Info, Settings } from 'lucide-react';
 import woaMenuHeroImg from '../../assets/images/woa_menu_hero_1797400834951.jpg';
 import { getWorldAirportDef } from '../../data/airports';
 import { getT } from '../../data/i18n';
-import { formatCurrency } from '../../engine/prng';
+import { formatBalance } from '../../engine/prng';
 import { GameSettings, GameState, LanguageCode } from '../../types/game';
 import { WorldOfAirportsLogo } from '../common/AviationVisuals';
 import { PWAInstallButton } from '../common/PWAInstallButton';
@@ -84,7 +84,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
 
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 py-6">
         <div className="w-full max-w-md flex flex-col items-center">
-          <WorldOfAirportsLogo subtitle={t.brandSub} className="mb-8" />
+          <WorldOfAirportsLogo className="mb-8" />
 
           <div className="w-full space-y-3.5">
             <button
@@ -97,14 +97,14 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
                   : 'cursor-not-allowed border-white/15 bg-white/5 text-white/40'
               }`}
             >
-              <div className="text-base sm:text-lg font-semibold tracking-wide">
+              <div className="text-base sm:text-lg font-bold">
                 {t.menu.continueGame}
               </div>
               {savedGame && activeDef && (
                 <div className="mt-1 text-xs font-mono text-[#F7CA44] tabular-nums">
                   {lang === 'bn' ? activeDef.nameBn : activeDef.nameEn} ·{' '}
                   {savedGame.airports.length}/10 {lang === 'bn' ? 'এয়ারপোর্ট' : 'Airports'} ·{' '}
-                  {formatCurrency(savedGame.cash)}
+                  {formatBalance(savedGame.cash)}
                 </div>
               )}
             </button>
@@ -112,7 +112,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             <button
               type="button"
               onClick={onStartNew}
-              className="w-full min-h-[60px] rounded-2xl border border-[#F7CA44]/70 bg-[#F7CA44] hover:bg-[#EBBF36] px-6 py-3.5 text-center text-base sm:text-lg font-bold tracking-wide text-[#26201C] shadow-lg shadow-black/25 transition-all"
+              className="w-full min-h-[60px] rounded-2xl border border-[#F7CA44]/70 bg-[#F7CA44] hover:bg-[#EBBF36] px-6 py-3.5 text-center text-base sm:text-lg font-bold text-[#26201C] shadow-lg shadow-black/25 transition-all"
             >
               {t.menu.startNewGame}
             </button>
@@ -120,7 +120,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             <button
               type="button"
               onClick={onHowToPlay}
-              className="w-full min-h-[60px] rounded-2xl border border-white/40 bg-white/18 hover:bg-white/26 backdrop-blur-md px-6 py-3.5 text-center text-base sm:text-lg font-semibold tracking-wide text-white shadow-lg shadow-black/25 transition-all"
+              className="w-full min-h-[60px] rounded-2xl border border-white/40 bg-white/18 hover:bg-white/26 backdrop-blur-md px-6 py-3.5 text-center text-base sm:text-lg font-bold text-white shadow-lg shadow-black/25 transition-all"
             >
               {t.menu.howToPlay}
             </button>
@@ -165,10 +165,6 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
           </div>
         </div>
       </main>
-
-      <footer className="relative z-10 pb-4 text-center text-xs text-white/60">
-        {t.menu.offlineReady}
-      </footer>
     </div>
   );
 };

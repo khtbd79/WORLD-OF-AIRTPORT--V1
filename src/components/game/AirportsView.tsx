@@ -12,6 +12,7 @@ import { getWorldAirportDef, WORLD_AIRPORTS } from '../../data/airports';
 import { getT } from '../../data/i18n';
 import {
   computeAirportShiftPassiveIncome,
+  computeGateExpandCost,
   getAirportGatesCount,
 } from '../../engine/finance';
 import { formatCurrency } from '../../engine/prng';
@@ -53,7 +54,6 @@ export const AirportsView: React.FC<AirportsViewProps> = ({
         <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
           {t.airports.title}
         </h2>
-        <p className="mt-1 text-sm text-white/75 max-w-2xl">{t.airports.subtitle}</p>
       </header>
 
       {/* Owned Airports */}
@@ -77,7 +77,7 @@ export const AirportsView: React.FC<AirportsViewProps> = ({
                 : ap.starTier === 2
                   ? def.tier3UpgradeCost
                   : null;
-            const gateExpandCost = Math.round(3200 * ap.gatesLevel * ap.starTier);
+            const gateExpandCost = computeGateExpandCost(ap);
 
             return (
               <article
@@ -105,23 +105,27 @@ export const AirportsView: React.FC<AirportsViewProps> = ({
 
                   <div className="grid grid-cols-3 gap-1.5 text-xs">
                     <div className="rounded-xl bg-[#EFE0CF]/80 p-2">
-                      <div className="text-[10px] text-[#665B53]">{t.tower.gatesLabel}</div>
-                      <div className="font-mono font-bold tabular-nums">{gatesCount}</div>
+                      <div className="text-xs font-bold text-[#5E544C]">
+                        {language === 'bn' ? 'রানওয়ে / গেট' : 'RWY / Gates'}
+                      </div>
+                      <div className="font-mono font-extrabold tabular-nums">
+                        {def.runwaysCount} · {gatesCount}/{def.maxGates}
+                      </div>
                     </div>
                     <div className="rounded-xl bg-[#EFE0CF]/80 p-2">
-                      <div className="text-[10px] text-[#665B53]">
+                      <div className="text-xs font-bold text-[#5E544C]">
                         {t.airports.assignedPlanes}
                       </div>
-                      <div className="font-mono font-bold tabular-nums inline-flex items-center justify-center gap-1">
+                      <div className="font-mono font-extrabold tabular-nums inline-flex items-center justify-center gap-1">
                         <Plane className="h-3 w-3" />
                         {assignedCount}
                       </div>
                     </div>
                     <div className="rounded-xl bg-[#EFE0CF]/80 p-2">
-                      <div className="text-[10px] text-[#665B53]">
+                      <div className="text-xs font-bold text-[#5E544C]">
                         {t.airports.passiveBase}
                       </div>
-                      <div className="font-mono font-bold text-[#169C5E] tabular-nums">
+                      <div className="font-mono font-extrabold text-[#169C5E] tabular-nums">
                         +{formatCurrency(passiveIncome)}
                       </div>
                     </div>
@@ -145,7 +149,7 @@ export const AirportsView: React.FC<AirportsViewProps> = ({
                       </button>
                     )}
 
-                    {ap.gatesLevel < 6 && (
+                    {gatesCount < def.maxGates && (
                       <button
                         type="button"
                         disabled={game.cash < gateExpandCost}
@@ -157,7 +161,9 @@ export const AirportsView: React.FC<AirportsViewProps> = ({
                         }`}
                       >
                         <DoorOpen className="h-3.5 w-3.5" />
-                        <span>+2 ({formatCurrency(gateExpandCost)})</span>
+                        <span>
+                          +1 {t.tower.gatesLabel} ({formatCurrency(gateExpandCost)})
+                        </span>
                       </button>
                     )}
                   </div>
@@ -233,6 +239,11 @@ export const AirportsView: React.FC<AirportsViewProps> = ({
 
                     <div className="font-mono text-xl font-extrabold text-[#26201C] tabular-nums">
                       {formatCurrency(def.unlockPrice)}
+                    </div>
+                    <div className="mt-0.5 text-xs font-semibold text-[#5E544C] font-mono tabular-nums">
+                      {language === 'bn'
+                        ? `${def.runwaysCount} রানওয়ে · ${def.maxGates} গেট`
+                        : `${def.runwaysCount} RWY · ${def.maxGates} Gates`}
                     </div>
                     <div className="mt-0.5 text-xs font-semibold text-[#169C5E] font-mono tabular-nums">
                       +{formatCurrency(def.baseFlightIncome)}/flt · +

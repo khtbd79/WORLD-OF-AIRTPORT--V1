@@ -19,11 +19,28 @@ export function formatCurrency(amount: number): string {
   return amount < 0 ? `-$${formatted}` : `$${formatted}`;
 }
 
+export function formatBalance(amount: number): string {
+  const sign = amount < 0 ? '-' : '';
+  const abs = Math.abs(amount);
+  const trimUnit = (val: number, unit: string) =>
+    `${sign}$${Number(val.toFixed(2))} ${unit}`;
+
+  if (abs >= 1_000_000_000_000) return trimUnit(abs / 1_000_000_000_000, 'T');
+  if (abs >= 1_000_000_000) return trimUnit(abs / 1_000_000_000, 'B');
+  if (abs >= 1_000_000) return trimUnit(abs / 1_000_000, 'M');
+  return formatCurrency(amount);
+}
+
 export function formatCompactCurrency(amount: number): string {
   const sign = amount < 0 ? '-' : '';
   const abs = Math.abs(amount);
-  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(2)}M`;
-  if (abs >= 10_000) return `${sign}$${(abs / 1_000).toFixed(1)}K`;
+  if (abs >= 1_000_000_000_000)
+    return `${sign}$${Number((abs / 1_000_000_000_000).toFixed(2))} T`;
+  if (abs >= 1_000_000_000)
+    return `${sign}$${Number((abs / 1_000_000_000).toFixed(2))} B`;
+  if (abs >= 1_000_000)
+    return `${sign}$${Number((abs / 1_000_000).toFixed(2))} M`;
+  if (abs >= 10_000) return `${sign}$${(abs / 1_000).toFixed(1)} K`;
   return `${sign}$${Math.round(abs).toLocaleString('en-US')}`;
 }
 

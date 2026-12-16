@@ -2,9 +2,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: 'DM Sans', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-display: 'Plus Jakarta Sans', 'DM Sans', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Plus Jakarta Sans', 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: 'DM Sans', 'Noto Sans Bengali', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Noto Sans Bengali', 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Plus Jakarta Sans', 'Noto Sans Bengali', 'DM Sans', system-ui, -apple-system, sans-serif;
 
   --text-xs: 0.875rem;
   --text-xs--line-height: 1.45;
@@ -39,9 +39,9 @@
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', 'DM Sans', system-ui, -apple-system, sans-serif;
-    --font-sans: 'DM Sans', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-mono: 'Plus Jakarta Sans', 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-display: 'Plus Jakarta Sans', 'Noto Sans Bengali', 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', 'Noto Sans Bengali', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Plus Jakarta Sans', 'Noto Sans Bengali', 'DM Sans', system-ui, -apple-system, sans-serif;
 
     --cf-bg-dark: #191C24;
     --cf-nav-dark: #1E2129;
@@ -94,12 +94,13 @@
   .font-mono {
     font-family: var(--font-mono);
     font-variant-numeric: proportional-nums lining-nums;
-    letter-spacing: -0.025em;
+    letter-spacing: 0;
+    font-feature-settings: "kern" 1, "liga" 1, "clig" 1;
   }
 
   .tabular-nums {
     font-variant-numeric: proportional-nums lining-nums;
-    letter-spacing: -0.02em;
+    letter-spacing: 0;
   }
 }
 

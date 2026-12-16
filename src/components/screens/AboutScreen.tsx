@@ -29,9 +29,22 @@ export const AboutScreen: React.FC<AboutScreenProps> = ({ language, onBack }) =>
 
         <section className="rounded-3xl bg-[#F6E7D7] p-6 text-[#26201C] shadow-xl space-y-4">
           <div className="rounded-2xl bg-[#191C24] p-5 flex justify-center">
-            <WorldOfAirportsLogo subtitle={t.brandSub} />
+            <WorldOfAirportsLogo />
           </div>
-          <p className="text-base leading-relaxed text-[#4A423C]">{t.about.desc}</p>
+          <div className="grid grid-cols-2 gap-3 text-center text-xs">
+            <div className="rounded-2xl bg-[#EFE0CF] p-3">
+              <div className="text-[#665B53] font-semibold">
+                {language === 'bn' ? 'মোড' : 'Mode'}
+              </div>
+              <div className="mt-0.5 font-mono font-bold text-[#26201C]">Offline</div>
+            </div>
+            <div className="rounded-2xl bg-[#EFE0CF] p-3">
+              <div className="text-[#665B53] font-semibold">
+                {language === 'bn' ? 'এয়ারপোর্ট' : 'Airports'}
+              </div>
+              <div className="mt-0.5 font-mono font-bold text-[#26201C]">10 Hubs</div>
+            </div>
+          </div>
         </section>
       </div>
     </div>

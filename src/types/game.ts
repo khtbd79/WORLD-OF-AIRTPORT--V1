@@ -18,10 +18,45 @@ export type LanguageCode = 'bn' | 'en';
 export type AirportStarTier = 1 | 2 | 3; // 1 = আঞ্চলিক (Local), 2 = রিজিয়নাল (Regional), 3 = আন্তর্জাতিক (International)
 export type AircraftRole = 'passenger' | 'cargo' | 'vip';
 
+export type AircraftCategory = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
+
+export type GroundEquipmentId =
+  | 'gpu'
+  | 'fuel_truck'
+  | 'baggage_loader'
+  | 'pushback_tug';
+
+export type FlightHandlingStatus =
+  | 'waiting_landing'
+  | 'runway_landing'
+  | 'queued'
+  | 'handling'
+  | 'waiting_takeoff'
+  | 'runway_takeoff'
+  | 'done';
+
+export interface AirportGate {
+  id: string;
+  number: number;
+  category: AircraftCategory;
+}
+
 export interface GameSettings {
   soundEnabled: boolean;
   language: LanguageCode;
   autoShowShiftSummary: boolean;
+}
+
+export interface GroundEquipmentDef {
+  id: GroundEquipmentId;
+  nameBn: string;
+  nameEn: string;
+  shortBn: string;
+  shortEn: string;
+  buyCost: number;
+  rentCost: number;
+  shiftUpkeep: number;
+  timeBonusPct: number;
 }
 
 export interface AirportDefinition {
@@ -33,24 +68,31 @@ export interface AirportDefinition {
   cityEn: string;
   countryBn: string;
   countryEn: string;
-  descBn: string;
-  descEn: string;
   isFreeStarter: boolean;
-  unlockPrice: number; // 0 for starter airport, fixed price for all others
-  tier2UpgradeCost: number; // Cost to upgrade 1-Star -> 2-Star Regional
-  tier3UpgradeCost: number; // Cost to upgrade 2-Star -> 3-Star International
-  baseFlightIncome: number; // Base income per incoming flight at 1-Star
-  basePassiveShiftIncome: number; // Base terminal income per shift at 1-Star
-  baseShiftUpkeep: number; // Base airport upkeep per shift
+  unlockPrice: number;
+  tier2UpgradeCost: number;
+  tier3UpgradeCost: number;
+  baseFlightIncome: number;
+  basePassiveShiftIncome: number;
+  baseShiftUpkeep: number;
+  runwaysCount: number;
+  runwayLabels: string[];
+  maxGates: number;
   accentColor: string;
 }
 
 export interface OwnedAirport {
   id: string;
   iata: string;
-  starTier: AirportStarTier; // Always starts at 1
-  gatesLevel: number; // 1..6 (adds extra gates & flights per shift)
-  facilitiesInstalled: string[]; // IDs of facilities built at this airport
+  starTier: AirportStarTier;
+  gatesLevel: number;
+  gates?: AirportGate[];
+  permanentCrew: number;
+  rentedCrew: number;
+  ownedEquipment: GroundEquipmentId[];
+  rentedEquipment: GroundEquipmentId[];
+  equipmentCounts?: Partial<Record<GroundEquipmentId, number>>;
+  facilitiesInstalled: string[];
   flightsHandledTotal: number;
   totalEarned: number;
   unlockedAtShift: number;
@@ -62,14 +104,16 @@ export interface AircraftModel {
   nameBn: string;
   nameEn: string;
   role: AircraftRole;
-  minAirportStar: AirportStarTier; // 1 = Local, 2 = Regional, 3 = International
+  category: AircraftCategory;
+  minAirportStar: AirportStarTier;
   purchasePrice: number;
   shiftFlightIncome: number;
   shiftUpkeep: number;
   flightsPerShift: number;
   passengersPerFlight: number;
-  descBn: string;
-  descEn: string;
+  requiredCrew: number;
+  handlingMinutes: number;
+  requiredEquipment: GroundEquipmentId[];
 }
 
 export interface OwnedAircraft {
@@ -87,8 +131,6 @@ export interface AirportFacilityDef {
   id: string;
   nameBn: string;
   nameEn: string;
-  descBn: string;
-  descEn: string;
   minAirportStar: AirportStarTier;
   buildCost: number;
   shiftIncome: number;
@@ -104,6 +146,7 @@ export interface IncomingFlightCard {
   aircraftNameBn: string;
   aircraftNameEn: string;
   role: AircraftRole;
+  category: AircraftCategory;
   originIata: string;
   destinationIata: string;
   passengers: number;
@@ -112,6 +155,17 @@ export interface IncomingFlightCard {
   grossPayout: number;
   netIncome: number;
   isOwnFleet: boolean;
+  requiredCrew: number;
+  handlingMinutes: number;
+  requiredEquipment: GroundEquipmentId[];
+  handlingStatus: FlightHandlingStatus;
+  assignedGateId?: string;
+  assignedRunwayIndex?: number;
+  runwayStartedAt?: number;
+  runwayEndsAt?: number;
+  usesDailyFreeCrew?: boolean;
+  handlingStartedAt?: number;
+  handlingEndsAt?: number;
 }
 
 export interface TransactionRecord {
@@ -171,10 +225,15 @@ export interface GameState {
   cash: number;
   activeAirportId: string;
 
+  dailyFreeCrewCount?: number;
+  dailyFreeCrewFlightId?: string | null;
+  dailyFreeCrewResetAt?: number;
+
   airports: OwnedAirport[];
   aircraft: OwnedAircraft[];
 
   incomingFlights: IncomingFlightCard[];
+  queuesByAirport: Record<string, IncomingFlightCard[]>;
   handledFlightIdsThisShift: string[];
   shiftHandlingProfit: number;
   shiftFlightsCount: number;

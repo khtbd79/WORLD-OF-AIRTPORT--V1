@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowUpCircle, Plane, ShoppingBag, Star, Trash2 } from 'lucide-react';
-import { getWorldAirportDef } from '../../data/airports';
+import { getGroundEquipmentDef, getWorldAirportDef } from '../../data/airports';
 import { AIRCRAFT_CATALOG, getAircraftModel } from '../../data/fleet';
 import { getT } from '../../data/i18n';
 import {
@@ -45,7 +45,6 @@ export const FleetView: React.FC<FleetViewProps> = ({
           <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
             {t.fleet.title}
           </h2>
-          <p className="mt-1 text-sm text-white/75 max-w-2xl">{t.fleet.subtitle}</p>
         </div>
 
         <div className="rounded-2xl bg-[#252A36] px-4 py-2.5 text-xs font-mono text-white/90 tabular-nums shrink-0">
@@ -104,7 +103,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
               const upkeep = computeAircraftShiftUpkeep(plane);
               const netShift = shiftIncome - upkeep;
               const upgradeCost = Math.round(
-                model.purchasePrice * 0.35 * plane.upgradeLevel
+                model.purchasePrice * 0.42 * plane.upgradeLevel
               );
               const eligibleAirports = game.airports.filter(
                 (a) => a.starTier >= model.minAirportStar
@@ -124,7 +123,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-xs font-bold text-[#665B53]">
-                          {plane.registration} · {model.code}
+                          {plane.registration} · {model.code} · Cat {model.category}
                         </span>
                         <span className="rounded-lg bg-[#EFE0CF] px-2 py-0.5 font-mono text-xs font-bold">
                           {t.fleet.level} {plane.upgradeLevel}/3
@@ -163,24 +162,24 @@ export const FleetView: React.FC<FleetViewProps> = ({
 
                   <div className="grid grid-cols-3 gap-2 text-xs">
                     <div className="rounded-xl bg-[#EFE0CF] p-2.5">
-                      <div className="text-[10px] text-[#665B53]">
+                      <div className="text-xs font-bold text-[#5E544C]">
                         {t.fleet.incomePerShift}
                       </div>
-                      <div className="font-mono font-bold text-[#169C5E] tabular-nums">
+                      <div className="font-mono font-extrabold text-[#169C5E] tabular-nums">
                         +{formatCurrency(shiftIncome)}
                       </div>
                     </div>
                     <div className="rounded-xl bg-[#EFE0CF] p-2.5">
-                      <div className="text-[10px] text-[#665B53]">{t.fleet.upkeep}</div>
-                      <div className="font-mono font-bold text-[#DC2626] tabular-nums">
+                      <div className="text-xs font-bold text-[#5E544C]">{t.fleet.upkeep}</div>
+                      <div className="font-mono font-extrabold text-[#DC2626] tabular-nums">
                         -{formatCurrency(upkeep)}
                       </div>
                     </div>
                     <div className="rounded-xl bg-[#EFE0CF] p-2.5">
-                      <div className="text-[10px] text-[#665B53]">
+                      <div className="text-xs font-bold text-[#5E544C]">
                         {t.fleet.netPerShift}
                       </div>
-                      <div className="font-mono font-bold text-[#26201C] tabular-nums">
+                      <div className="font-mono font-extrabold text-[#26201C] tabular-nums">
                         +{formatCurrency(netShift)}
                       </div>
                     </div>
@@ -257,33 +256,51 @@ export const FleetView: React.FC<FleetViewProps> = ({
                       className="h-16 w-20 shrink-0"
                     />
                     <div className="flex-1 min-w-0">
-                      <div className="inline-flex items-center gap-1 rounded-lg bg-[#EFE0CF] px-2 py-0.5 text-[11px] font-bold">
-                        <Star className="h-3 w-3 fill-[#F7CA44] text-[#D97706]" />
-                        {model.minAirportStar}★ {t.starShort[model.minAirportStar]}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#EFE0CF] px-2 py-0.5 text-xs font-bold">
+                          <Star className="h-3 w-3 fill-[#F7CA44] text-[#D97706]" />
+                          {model.minAirportStar}★ {t.starShort[model.minAirportStar]}
+                        </span>
+                        <span className="rounded-lg bg-[#26201C] px-2 py-0.5 font-mono text-xs font-extrabold text-[#F7CA44]">
+                          Cat {model.category}
+                        </span>
                       </div>
                       <h3 className="mt-1 font-display text-lg font-bold leading-snug">
                         {language === 'bn' ? model.nameBn : model.nameEn}
                       </h3>
-                      <div className="font-mono text-xs text-[#665B53]">{model.code}</div>
+                      <div className="font-mono text-xs font-bold text-[#5E544C]">{model.code}</div>
                     </div>
                   </div>
 
-                  <p className="text-xs text-[#5E544C] leading-relaxed">
-                    {language === 'bn' ? model.descBn : model.descEn}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-[#5E544C]">
+                    <span className="rounded-lg bg-[#EFE0CF] px-2 py-0.5">
+                      {model.requiredCrew} {t.tower.crewLabel}
+                    </span>
+                    <span className="rounded-lg bg-[#EFE0CF] px-2 py-0.5">
+                      {model.handlingMinutes} {t.tower.minutesShort}
+                    </span>
+                    {model.requiredEquipment.map((eqId) => {
+                      const eq = getGroundEquipmentDef(eqId);
+                      return (
+                        <span key={eqId} className="rounded-lg bg-[#EFE0CF] px-2 py-0.5">
+                          {language === 'bn' ? eq.shortBn : eq.shortEn}
+                        </span>
+                      );
+                    })}
+                  </div>
 
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div className="rounded-xl bg-[#EFE0CF] p-2">
-                      <div className="text-[10px] text-[#665B53]">
+                      <div className="text-xs font-bold text-[#5E544C]">
                         {t.fleet.incomePerShift}
                       </div>
-                      <div className="font-mono font-bold text-[#169C5E] tabular-nums">
+                      <div className="font-mono font-extrabold text-[#169C5E] tabular-nums">
                         +{formatCurrency(model.shiftFlightIncome)}
                       </div>
                     </div>
                     <div className="rounded-xl bg-[#EFE0CF] p-2">
-                      <div className="text-[10px] text-[#665B53]">{t.fleet.upkeep}</div>
-                      <div className="font-mono font-bold text-[#DC2626] tabular-nums">
+                      <div className="text-xs font-bold text-[#5E544C]">{t.fleet.upkeep}</div>
+                      <div className="font-mono font-extrabold text-[#DC2626] tabular-nums">
                         -{formatCurrency(model.shiftUpkeep)}
                       </div>
                     </div>
@@ -309,7 +326,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                       </select>
                     )
                   ) : (
-                    <div className="rounded-xl bg-[#FEE2E2] px-3 py-2 text-[11px] font-semibold text-[#991B1B]">
+                    <div className="rounded-xl bg-[#FEE2E2] px-3 py-2 text-xs font-bold text-[#991B1B]">
                       {t.fleet.noEligibleAirport}
                     </div>
                   )}

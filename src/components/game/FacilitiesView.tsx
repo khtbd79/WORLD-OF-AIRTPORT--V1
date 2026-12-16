@@ -30,9 +30,6 @@ export const FacilitiesView: React.FC<FacilitiesViewProps> = ({
           <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
             {t.facilities.title}
           </h2>
-          <p className="mt-1 text-sm text-white/75 max-w-2xl">
-            {t.facilities.subtitle}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -83,7 +80,7 @@ export const FacilitiesView: React.FC<FacilitiesViewProps> = ({
                   <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#EFE0CF] text-[#26201C]">
                     <Building2 className="h-5 w-5" />
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#EFE0CF] px-2.5 py-1 text-[11px] font-bold text-[#5E544C]">
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#EFE0CF] px-2.5 py-1 text-xs font-bold text-[#5E544C]">
                     <Star className="h-3 w-3 fill-[#F7CA44] text-[#D97706]" />
                     {fac.minAirportStar}★ {t.starShort[fac.minAirportStar]}
                   </span>
@@ -92,24 +89,21 @@ export const FacilitiesView: React.FC<FacilitiesViewProps> = ({
                 <h3 className="font-display text-lg font-bold leading-snug">
                   {language === 'bn' ? fac.nameBn : fac.nameEn}
                 </h3>
-                <p className="text-xs text-[#5E544C] leading-relaxed">
-                  {language === 'bn' ? fac.descBn : fac.descEn}
-                </p>
 
                 <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                   <div className="rounded-xl bg-[#EFE0CF] p-2.5">
-                    <div className="text-[10px] text-[#665B53]">
+                    <div className="text-xs font-bold text-[#5E544C]">
                       {t.facilities.shiftIncome}
                     </div>
-                    <div className="font-mono font-bold text-[#169C5E] tabular-nums">
+                    <div className="font-mono font-extrabold text-[#169C5E] tabular-nums">
                       +{formatCurrency(fac.shiftIncome)}
                     </div>
                   </div>
                   <div className="rounded-xl bg-[#EFE0CF] p-2.5">
-                    <div className="text-[10px] text-[#665B53]">
+                    <div className="text-xs font-bold text-[#5E544C]">
                       {t.facilities.flightBonus}
                     </div>
-                    <div className="font-mono font-bold text-[#26201C] tabular-nums">
+                    <div className="font-mono font-extrabold text-[#26201C] tabular-nums">
                       +{fac.flightBonusPct}%
                     </div>
                   </div>

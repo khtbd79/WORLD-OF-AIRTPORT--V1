@@ -1,4 +1,5 @@
 import offlineBatRaw from '../../CASHFLOW-Offline.bat?raw';
+import { normalizeGameState } from '../engine/gameEngine';
 import { GameSettings, GameState } from '../types/game';
 
 const DB_NAME = 'woa_pure_offline_db';
@@ -129,7 +130,7 @@ export async function loadGameFromIndexedDB(): Promise<GameState | null> {
           };
         });
         if (result && isValidGameState(result)) {
-          return result;
+          return normalizeGameState(result);
         }
       } catch {
         // fallback
@@ -140,7 +141,7 @@ export async function loadGameFromIndexedDB(): Promise<GameState | null> {
       const fallback = localStorage.getItem(FALLBACK_SAVE_KEY);
       if (fallback) {
         const parsed = JSON.parse(fallback);
-        if (isValidGameState(parsed)) return parsed;
+        if (isValidGameState(parsed)) return normalizeGameState(parsed);
       }
     } catch {
       // ignore
@@ -227,7 +228,7 @@ export function parseImportedGameJson(rawText: string): GameState | null {
   try {
     const parsed = JSON.parse(rawText);
     const candidate = parsed?.gameState ?? parsed;
-    if (isValidGameState(candidate)) return candidate;
+    if (isValidGameState(candidate)) return normalizeGameState(candidate);
     return null;
   } catch {
     return null;

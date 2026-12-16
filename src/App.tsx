@@ -19,18 +19,23 @@ import {
   advanceShift,
   buildAirportFacility,
   buyAircraft,
+  buyGroundEquipment,
   buyWorldAirport,
   continueSandbox,
   createNewGame,
   EngineResult,
   expandAirportGates,
+  hirePermanentCrew,
+  landFlight,
   reassignAircraft,
   sellAircraft,
-  serviceAllFlights,
-  serviceFlight,
+  startFlightHandling,
   switchActiveAirport,
+  takeoffFlight,
+  tickFlightHandling,
   upgradeAircraft,
   upgradeAirportStar,
+  upgradeGateCategory,
 } from './engine/gameEngine';
 import {
   clearSavedGame,
@@ -44,6 +49,7 @@ import {
   GameScreen,
   GameSettings,
   GameState,
+  GroundEquipmentId,
   LanguageCode,
   NavSection,
   ShiftSummary,
@@ -57,6 +63,7 @@ export function App() {
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
   const [savedGame, setSavedGame] = useState<GameState | null>(null);
   const [game, setGame] = useState<GameState | null>(null);
+  const gameRef = useRef<GameState | null>(null);
 
   const [shiftSummary, setShiftSummary] = useState<ShiftSummary | null>(null);
   const [toast, setToast] = useState<{
@@ -67,6 +74,10 @@ export function App() {
 
   const lang = settings.language;
   const t = getT(lang);
+
+  useEffect(() => {
+    gameRef.current = game;
+  }, [game]);
 
   useEffect(() => {
     sound.setEnabled(settings.soundEnabled);
@@ -106,6 +117,65 @@ export function App() {
     },
     []
   );
+
+  // Live timer ticker for all active ground-handling and runway movements across all airports
+  useEffect(() => {
+    if (!game) return;
+    const allQueues = Object.values(game.queuesByAirport ?? {});
+    const hasRunway = allQueues.some((q) =>
+      q.some(
+        (f) =>
+          f.handlingStatus === 'runway_landing' ||
+          f.handlingStatus === 'runway_takeoff'
+      )
+    );
+    const hasHandling = allQueues.some((q) =>
+      q.some((f) => f.handlingStatus === 'handling')
+    );
+    if (!hasHandling && !hasRunway) return;
+
+    const id = window.setInterval(() => {
+      const current = gameRef.current;
+      if (!current) return;
+      const result = tickFlightHandling(current, Date.now());
+      if (!result) return;
+      gameRef.current = result.state;
+      setGame(result.state);
+      if (result.landedFlights.length > 0) {
+        sound.click();
+        const codes = result.landedFlights.map((f) => f.aircraftCode).join(', ');
+        showToast(
+          lang === 'bn'
+            ? `${codes} স্ট্যান্ডে পার্ক হয়েছে — হ্যান্ডলিং শুরু করুন`
+            : `${codes} parked at stand — ready for handling`,
+          'info'
+        );
+      }
+      if (result.completedFlights.length > 0) {
+        sound.click();
+        const codes = result.completedFlights.map((f) => f.aircraftCode).join(', ');
+        showToast(
+          lang === 'bn'
+            ? `${codes} হ্যান্ডলিং সম্পন্ন — টেক অফের জন্য প্রস্তুত!`
+            : `${codes} handling complete — ready for takeoff!`,
+          'info'
+        );
+      }
+      if (result.departedFlights.length > 0) {
+        sound.cashIn();
+        const totalPay = result.departedFlights.reduce((s, f) => s + f.grossPayout, 0);
+        const codes = result.departedFlights.map((f) => f.aircraftCode).join(', ');
+        showToast(
+          lang === 'bn'
+            ? `${codes} টেক অফ সম্পন্ন! (+$${totalPay.toLocaleString()})`
+            : `${codes} departed! (+$${totalPay.toLocaleString()})`,
+          'success'
+        );
+      }
+    }, hasRunway ? 120 : 300);
+
+    return () => window.clearInterval(id);
+  }, [game, lang, showToast]);
 
   const updateSettings = (next: GameSettings) => {
     setSettings(next);
@@ -151,14 +221,31 @@ export function App() {
     setScreen('PLAYING');
   };
 
-  const handleServiceFlight = (flightId: string) => {
+  const handleLandFlight = (flightId: string, preferredGateId?: string) => {
     if (!game) return;
-    applyResult(serviceFlight(game, flightId), () => sound.cashIn());
+    applyResult(landFlight(game, flightId, preferredGateId, Date.now()), () =>
+      sound.click()
+    );
   };
 
-  const handleServiceAllFlights = () => {
+  const handleDispatchFlight = (flightId: string) => {
     if (!game) return;
-    applyResult(serviceAllFlights(game), () => sound.cashIn());
+    applyResult(startFlightHandling(game, flightId, Date.now()), () => sound.click());
+  };
+
+  const handleTakeoffFlight = (flightId: string) => {
+    if (!game) return;
+    applyResult(takeoffFlight(game, flightId, Date.now()), () => sound.click());
+  };
+
+  const handleHireCrew = (airportId: string) => {
+    if (!game) return;
+    applyResult(hirePermanentCrew(game, airportId), () => sound.cashIn());
+  };
+
+  const handleBuyEquipment = (airportId: string, eqId: GroundEquipmentId) => {
+    if (!game) return;
+    applyResult(buyGroundEquipment(game, airportId, eqId), () => sound.cashIn());
   };
 
   const handleNextShift = () => {
@@ -189,9 +276,16 @@ export function App() {
     applyResult(upgradeAirportStar(game, airportId), () => sound.victory());
   };
 
-  const handleExpandGates = (airportId: string) => {
+  const handleExpandGates = (airportId: string, targetGateNumber?: number) => {
     if (!game) return;
-    applyResult(expandAirportGates(game, airportId), () => sound.click());
+    applyResult(expandAirportGates(game, airportId, targetGateNumber), () =>
+      sound.cashIn()
+    );
+  };
+
+  const handleUpgradeGateCategory = (airportId: string, gateId: string) => {
+    if (!game) return;
+    applyResult(upgradeGateCategory(game, airportId, gateId), () => sound.cashIn());
   };
 
   const handleBuyAirport = (airportId: string) => {
@@ -359,7 +453,6 @@ export function App() {
           sound.click();
           setActiveTab(tab);
         }}
-        onNextShift={handleNextShift}
         onOpenSettings={() => {
           sound.click();
           setReturnScreen('PLAYING');
@@ -374,12 +467,16 @@ export function App() {
           <DashboardView
             game={game}
             language={lang}
-            onServiceFlight={handleServiceFlight}
-            onServiceAllFlights={handleServiceAllFlights}
+            onLandFlight={handleLandFlight}
+            onDispatchFlight={handleDispatchFlight}
+            onTakeoffFlight={handleTakeoffFlight}
+            onHireCrew={handleHireCrew}
+            onBuyEquipment={handleBuyEquipment}
             onNextShift={handleNextShift}
             onSwitchAirport={handleSwitchAirport}
             onUpgradeAirportStar={handleUpgradeAirportStar}
             onExpandGates={handleExpandGates}
+            onUpgradeGateCategory={handleUpgradeGateCategory}
             onNavigate={setActiveTab}
           />
         )}

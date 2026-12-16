@@ -1,5 +1,6 @@
 import {
   getFacilityDef,
+  getGroundEquipmentDef,
   getWorldAirportDef,
   WORLD_AIRPORTS,
 } from '../data/airports';
@@ -7,6 +8,7 @@ import { AIRCRAFT_CATALOG, getAircraftModel } from '../data/fleet';
 import {
   AirportStarTier,
   GameState,
+  GroundEquipmentId,
   IncomingFlightCard,
   OwnedAircraft,
   OwnedAirport,
@@ -14,16 +16,35 @@ import {
   TransactionRecord,
 } from '../types/game';
 import {
+  categoryIndex,
   computeAircraftShiftIncome,
   computeAircraftShiftUpkeep,
   computeAirportEconomics,
-  getAirportFlightBonusMultiplier,
   computeAirportShiftPassiveIncome,
   computeAirportShiftUpkeep,
+  computeCrewHireCost,
+  computeEffectiveHandlingMinutes,
+  computeGateCategoryUpgradeCost,
+  computeGateExpandCost,
+  computeGateUnlockCostForNumber,
+  DAILY_FREE_CREW_AMOUNT,
+  DAILY_FREE_CREW_COOLDOWN_MS,
+  findFreeCompatibleGate,
+  getAirportFlightBonusMultiplier,
+  getAirportGates,
   getAirportGatesCount,
-  getStarMultiplier,
+  getAirportHandlingStats,
+  getDailyFreeCrewStatus,
+  getEquipmentOwnedCount,
+  getHighestGateCategory,
+  getNextGateCategory,
+  MAX_EQUIPMENT_PER_AIRPORT,
+  MAX_PERMANENT_CREW,
 } from './finance';
 import { seededRand, uid } from './prng';
+
+export const MS_PER_GAME_MINUTE = 4000;
+export const RUNWAY_TRAVERSAL_MS = 8500;
 
 export interface EngineResult {
   state: GameState;
@@ -72,22 +93,37 @@ export function generateIncomingFlightsForAirport(
 ): IncomingFlightCard[] {
   const def = getWorldAirportDef(airport.id);
   const rng = seededRand(seed, shift * 37 + airport.id.charCodeAt(0) * 13);
-  const starMult = getStarMultiplier(airport.starTier);
+  const starMult = airport.starTier === 3 ? 2.8 : airport.starTier === 2 ? 1.75 : 1.0;
   const facilityMult = getAirportFlightBonusMultiplier(airport);
 
-  const count = Math.min(8, 3 + airport.starTier + Math.floor(airport.gatesLevel / 2));
+  const gates = getAirportGates(airport);
+  const highestGateIdx = categoryIndex(getHighestGateCategory(airport));
+  const maxSpawnCatIdx = Math.min(6, highestGateIdx + 1);
+  const count = Math.min(10, Math.max(3, gates.length + 2 + airport.starTier));
   const assignedPlanes = aircraft.filter((p) => p.assignedAirportId === airport.id);
+
+  // Eligible aircraft match current unlocked gate categories (+ up to 1 category higher to motivate gate upgrades)
+  const eligibleModels = AIRCRAFT_CATALOG.filter(
+    (m) => categoryIndex(m.category) <= maxSpawnCatIdx
+  );
+  const exactModels = AIRCRAFT_CATALOG.filter(
+    (m) => categoryIndex(m.category) <= highestGateIdx
+  );
 
   const cards: IncomingFlightCard[] = [];
   for (let i = 0; i < count; i++) {
     const isOwnFleet = i < assignedPlanes.length;
     const ownPlane = isOwnFleet ? assignedPlanes[i] : null;
-    const eligibleModels = AIRCRAFT_CATALOG.filter(
-      (m) => m.minAirportStar <= airport.starTier
-    );
-    const model = ownPlane
+
+    let model = ownPlane
       ? getAircraftModel(ownPlane.modelId)
-      : eligibleModels[Math.floor(rng() * eligibleModels.length)] ?? AIRCRAFT_CATALOG[0];
+      : i === 0 && exactModels.length > 0
+        ? exactModels[Math.floor(rng() * exactModels.length)]
+        : eligibleModels[Math.floor(rng() * eligibleModels.length)] ?? AIRCRAFT_CATALOG[0];
+
+    if (!ownPlane && i === 0 && gates.length === 1 && highestGateIdx === 0) {
+      model = AIRCRAFT_CATALOG[0];
+    }
 
     const airline = isOwnFleet
       ? { bn: 'আমার এয়ারলাইন', en: 'My Airline' }
@@ -96,14 +132,41 @@ export function generateIncomingFlightsForAirport(
     const originChoices = ORIGIN_IATAS.filter((c) => c !== airport.iata);
     const originIata = originChoices[Math.floor(rng() * originChoices.length)] ?? 'DAC';
 
-    const jitter = 0.9 + rng() * 0.25;
-    const ownBonus = ownPlane ? 1.25 + (ownPlane.upgradeLevel - 1) * 0.2 : 1.0;
+    const catIdx = categoryIndex(model.category);
+    const jitter = 0.9 + rng() * 0.2;
+    const ownBonus = ownPlane ? 1.2 + (ownPlane.upgradeLevel - 1) * 0.18 : 1.0;
+    const classPayoutMultiplier: Record<string, number> = {
+      A: 0.72,
+      B: 1.05,
+      C: 2.0,
+      D: 2.75,
+      E: 3.6,
+      F: 5.8,
+      G: 8.5,
+    };
+    const classBonusAdd: Record<string, number> = {
+      A: 0,
+      B: 180,
+      C: 850,
+      D: 1350,
+      E: 1950,
+      F: 3600,
+      G: 5800,
+    };
+    const categoryMult = classPayoutMultiplier[model.category] ?? 1 + catIdx * 0.45;
+    const gearComplexityMult = 1 + model.requiredEquipment.length * 0.12;
     const grossPayout = Math.round(
-      def.baseFlightIncome * starMult * facilityMult * ownBonus * jitter +
-        (model.minAirportStar - 1) * 320
+      def.baseFlightIncome *
+        starMult *
+        facilityMult *
+        ownBonus *
+        categoryMult *
+        gearComplexityMult *
+        jitter +
+        (classBonusAdd[model.category] ?? catIdx * 480)
     );
-    const serviceCost = Math.round(grossPayout * 0.22);
-    const netIncome = Math.max(250, grossPayout - serviceCost);
+    const serviceCost = Math.round(grossPayout * 0.34);
+    const netIncome = Math.max(180, grossPayout - serviceCost);
 
     const passengers =
       model.role === 'cargo'
@@ -111,7 +174,7 @@ export function generateIncomingFlightsForAirport(
         : Math.max(8, Math.round(model.passengersPerFlight * (0.72 + rng() * 0.25)));
     const cargoTons =
       model.role === 'cargo'
-        ? Math.round(12 + model.minAirportStar * 18 + rng() * 14)
+        ? Math.round(12 + (catIdx + 1) * 14 + rng() * 14)
         : Math.round(1 + rng() * 4);
 
     const flightNum = 100 + ((shift * 19 + i * 23 + Math.floor(rng() * 40)) % 890);
@@ -125,6 +188,7 @@ export function generateIncomingFlightsForAirport(
       aircraftNameBn: model.nameBn,
       aircraftNameEn: model.nameEn,
       role: model.role,
+      category: model.category,
       originIata,
       destinationIata: airport.iata,
       passengers,
@@ -133,6 +197,10 @@ export function generateIncomingFlightsForAirport(
       grossPayout,
       netIncome,
       isOwnFleet,
+      requiredCrew: model.requiredCrew,
+      handlingMinutes: model.handlingMinutes,
+      requiredEquipment: [...model.requiredEquipment],
+      handlingStatus: 'waiting_landing',
     });
   }
   return cards;
@@ -148,15 +216,25 @@ export function createNewGame(starterAirportId = 'DAC'): GameState {
   const starterAirport: OwnedAirport = {
     id: starterDef.id,
     iata: starterDef.iata,
-    starTier: 1, // Always starts as 1-Star Local!
+    starTier: 1,
     gatesLevel: 1,
+    gates: [{ id: 'G1', number: 1, category: 'A' }],
+    permanentCrew: 3,
+    rentedCrew: 0,
+    ownedEquipment: ['gpu', 'fuel_truck', 'baggage_loader', 'pushback_tug'],
+    rentedEquipment: [],
+    equipmentCounts: {
+      gpu: 1,
+      fuel_truck: 1,
+      baggage_loader: 1,
+      pushback_tug: 1,
+    },
     facilitiesInstalled: [],
     flightsHandledTotal: 0,
     totalEarned: 0,
     unlockedAtShift: 1,
   };
 
-  // Free tiny starter aircraft so the player immediately sees their own plane arriving & earning!
   const starterModel = getAircraftModel('cessna_prop');
   const starterPlane: OwnedAircraft = {
     id: uid('plane'),
@@ -164,7 +242,7 @@ export function createNewGame(starterAirportId = 'DAC'): GameState {
     registration: `S2-${starterDef.iata}01`,
     assignedAirportId: starterAirport.id,
     purchasePrice: starterModel.purchasePrice,
-    currentValue: Math.round(starterModel.purchasePrice * 0.85),
+    currentValue: Math.round(starterModel.purchasePrice * 0.78),
     upgradeLevel: 1,
     totalFlightsCompleted: 0,
   };
@@ -176,7 +254,7 @@ export function createNewGame(starterAirportId = 'DAC'): GameState {
     [starterPlane]
   );
 
-  const startingCash = 1200;
+  const startingCash = 1800;
 
   const baseState: GameState = {
     gameId: uid('woa'),
@@ -184,9 +262,15 @@ export function createNewGame(starterAirportId = 'DAC'): GameState {
     currentShift: 1,
     cash: startingCash,
     activeAirportId: starterAirport.id,
+    dailyFreeCrewCount: 0,
+    dailyFreeCrewFlightId: null,
+    dailyFreeCrewResetAt: Date.now() + DAILY_FREE_CREW_COOLDOWN_MS,
     airports: [starterAirport],
     aircraft: [starterPlane],
     incomingFlights: initialFlights,
+    queuesByAirport: {
+      [starterAirport.id]: initialFlights,
+    },
     handledFlightIdsThisShift: [],
     shiftHandlingProfit: 0,
     shiftFlightsCount: 0,
@@ -200,8 +284,8 @@ export function createNewGame(starterAirportId = 'DAC'): GameState {
   baseState.transactions = addTransaction(
     baseState,
     'Start',
-    `${starterDef.nameBn} (${starterDef.iata}) — ১ স্টার আঞ্চলিক এয়ারপোর্ট ফ্রি চালু`,
-    `Launched free 1-Star Local hub: ${starterDef.nameEn} (${starterDef.iata})`,
+    `${starterDef.nameBn} (${starterDef.iata}) চালু`,
+    `Launched ${starterDef.nameEn} (${starterDef.iata})`,
     startingCash,
     startingCash
   );
@@ -209,100 +293,767 @@ export function createNewGame(starterAirportId = 'DAC'): GameState {
   return baseState;
 }
 
-export function serviceFlight(state: GameState, flightId: string): EngineResult {
-  if (state.handledFlightIdsThisShift.includes(flightId)) {
-    return { state, ok: false, messageBn: 'ইতিমধ্যে সার্ভিস দেওয়া হয়েছে।', messageEn: 'Already serviced.' };
+export function normalizeGameState(raw: GameState): GameState {
+  const airports: OwnedAirport[] = raw.airports.map((ap) => {
+    const ownedArr = Array.isArray(ap.ownedEquipment) ? ap.ownedEquipment : [];
+    const existingCounts = ap.equipmentCounts ?? {};
+    const equipmentCounts: Record<GroundEquipmentId, number> = {
+      gpu:
+        typeof existingCounts.gpu === 'number'
+          ? existingCounts.gpu
+          : ownedArr.includes('gpu')
+            ? 1
+            : 0,
+      fuel_truck:
+        typeof existingCounts.fuel_truck === 'number'
+          ? existingCounts.fuel_truck
+          : ownedArr.includes('fuel_truck')
+            ? 1
+            : 0,
+      baggage_loader:
+        typeof existingCounts.baggage_loader === 'number'
+          ? existingCounts.baggage_loader
+          : ownedArr.includes('baggage_loader')
+            ? 1
+            : 0,
+      pushback_tug:
+        typeof existingCounts.pushback_tug === 'number'
+          ? existingCounts.pushback_tug
+          : ownedArr.includes('pushback_tug')
+            ? 1
+            : 0,
+    };
+    const gates =
+      Array.isArray(ap.gates) && ap.gates.length > 0
+        ? ap.gates
+        : [{ id: 'G1', number: 1, category: 'A' as const }];
+    return {
+      ...ap,
+      gates,
+      gatesLevel: gates.length,
+      permanentCrew:
+        typeof ap.permanentCrew === 'number' ? Math.max(3, ap.permanentCrew) : 3,
+      rentedCrew: 0,
+      ownedEquipment: ownedArr,
+      rentedEquipment: [],
+      equipmentCounts,
+      facilitiesInstalled: Array.isArray(ap.facilitiesInstalled)
+        ? ap.facilitiesInstalled
+        : [],
+    };
+  });
+
+  const handledSet = new Set(raw.handledFlightIdsThisShift ?? []);
+  const normalizeFlight = (f: IncomingFlightCard): IncomingFlightCard => {
+    const model =
+      AIRCRAFT_CATALOG.find((m) => m.code === f.aircraftCode) ?? AIRCRAFT_CATALOG[0];
+    const status =
+      f.handlingStatus ?? (handledSet.has(f.id) ? 'done' : 'queued');
+    return {
+      ...f,
+      category: f.category ?? model.category,
+      requiredCrew: typeof f.requiredCrew === 'number' ? f.requiredCrew : model.requiredCrew,
+      handlingMinutes:
+        typeof f.handlingMinutes === 'number' ? f.handlingMinutes : model.handlingMinutes,
+      requiredEquipment: Array.isArray(f.requiredEquipment)
+        ? f.requiredEquipment
+        : [...model.requiredEquipment],
+      handlingStatus: status,
+    };
+  };
+
+  const queuesByAirport: Record<string, IncomingFlightCard[]> = {};
+  if (raw.queuesByAirport && typeof raw.queuesByAirport === 'object') {
+    for (const ap of airports) {
+      const q = raw.queuesByAirport[ap.id];
+      queuesByAirport[ap.id] = Array.isArray(q)
+        ? q.map(normalizeFlight)
+        : generateIncomingFlightsForAirport(raw.currentShift, raw.seed, ap, raw.aircraft);
+    }
+  } else {
+    for (const ap of airports) {
+      if (ap.id === raw.activeAirportId && Array.isArray(raw.incomingFlights)) {
+        queuesByAirport[ap.id] = raw.incomingFlights.map(normalizeFlight);
+      } else {
+        queuesByAirport[ap.id] = generateIncomingFlightsForAirport(
+          raw.currentShift,
+          raw.seed,
+          ap,
+          raw.aircraft
+        );
+      }
+    }
   }
-  const flight = state.incomingFlights.find((f) => f.id === flightId);
+
+  const activeQueue = queuesByAirport[raw.activeAirportId] ?? [];
+
+  return {
+    ...raw,
+    dailyFreeCrewCount:
+      typeof raw.dailyFreeCrewCount === 'number' ? raw.dailyFreeCrewCount : 0,
+    dailyFreeCrewFlightId: raw.dailyFreeCrewFlightId ?? null,
+    dailyFreeCrewResetAt:
+      typeof raw.dailyFreeCrewResetAt === 'number'
+        ? raw.dailyFreeCrewResetAt
+        : Date.now() + DAILY_FREE_CREW_COOLDOWN_MS,
+    airports,
+    queuesByAirport,
+    incomingFlights: activeQueue,
+  };
+}
+
+export function findFreeRunwayIndex(
+  airportId: string,
+  queue: IncomingFlightCard[]
+): number | null {
+  const def = getWorldAirportDef(airportId);
+  const occupied = new Set<number>();
+  for (const f of queue) {
+    if (
+      f.handlingStatus === 'runway_landing' ||
+      f.handlingStatus === 'runway_takeoff'
+    ) {
+      occupied.add(f.assignedRunwayIndex ?? 0);
+    }
+  }
+  for (let i = 0; i < def.runwaysCount; i++) {
+    if (!occupied.has(i)) return i;
+  }
+  return null;
+}
+
+export function landFlight(
+  state: GameState,
+  flightId: string,
+  preferredGateId?: string,
+  now = Date.now()
+): EngineResult {
+  const activeAp =
+    state.airports.find((a) => a.id === state.activeAirportId) ?? state.airports[0];
+  const queue = state.queuesByAirport[activeAp.id] ?? state.incomingFlights;
+  const flight = queue.find((f) => f.id === flightId);
+
   if (!flight) {
     return { state, ok: false, messageBn: 'ফ্লাইট পাওয়া যায়নি।', messageEn: 'Flight not found.' };
   }
+  if (flight.handlingStatus !== 'waiting_landing') {
+    return { state, ok: false, messageBn: 'বিমান ইতিমধ্যে অবতরণ করেছে।', messageEn: 'Flight already landed.' };
+  }
+
+  const runwayIdx = findFreeRunwayIndex(activeAp.id, queue);
+  if (runwayIdx === null) {
+    return {
+      state,
+      ok: false,
+      messageBn: 'রানওয়ে এখন ব্যস্ত — বিমানটি পার হওয়া পর্যন্ত অপেক্ষা করুন।',
+      messageEn: 'Runway occupied — wait until the current aircraft clears the runway.',
+    };
+  }
+
+  const { gate, hasAnyCompatible } = findFreeCompatibleGate(
+    activeAp,
+    queue,
+    flight.category,
+    preferredGateId
+  );
+  if (!hasAnyCompatible) {
+    return {
+      state,
+      ok: false,
+      messageBn: `ক্যাটাগরি ${flight.category} গেট প্রয়োজন! গেট আপগ্রেড করুন।`,
+      messageEn: `Needs Cat ${flight.category} Gate! Upgrade a gate first.`,
+    };
+  }
+  if (!gate) {
+    return {
+      state,
+      ok: false,
+      messageBn: `ক্যাটাগরি ${flight.category}+ গেট এই মুহূর্তে ব্যস্ত।`,
+      messageEn: `Cat ${flight.category}+ gates are currently busy.`,
+    };
+  }
+
+  const nextQueue = queue.map((f) =>
+    f.id === flightId
+      ? {
+          ...f,
+          handlingStatus: 'runway_landing' as const,
+          assignedGateId: gate.id,
+          assignedRunwayIndex: runwayIdx,
+          runwayStartedAt: now,
+          runwayEndsAt: now + RUNWAY_TRAVERSAL_MS,
+        }
+      : f
+  );
+
+  return {
+    state: {
+      ...state,
+      incomingFlights: nextQueue,
+      queuesByAirport: {
+        ...state.queuesByAirport,
+        [activeAp.id]: nextQueue,
+      },
+    },
+    ok: true,
+    messageBn: `${flight.aircraftCode} রানওয়ে-${runwayIdx + 1}-এ ল্যান্ড করছে → স্ট্যান্ড G${gate.number}`,
+    messageEn: `${flight.aircraftCode} landing on Runway-${runwayIdx + 1} → Stand G${gate.number}`,
+  };
+}
+
+export function startFlightHandling(
+  state: GameState,
+  flightId: string,
+  now = Date.now()
+): EngineResult {
+  const activeAp =
+    state.airports.find((a) => a.id === state.activeAirportId) ?? state.airports[0];
+  const queue = state.queuesByAirport[activeAp.id] ?? state.incomingFlights;
+  const flight = queue.find((f) => f.id === flightId);
+
+  if (!flight) {
+    return { state, ok: false, messageBn: 'ফ্লাইট পাওয়া যায়নি।', messageEn: 'Flight not found.' };
+  }
+  if (flight.handlingStatus === 'waiting_landing') {
+    return {
+      state,
+      ok: false,
+      messageBn: 'প্রথমে রানওয়ে থেকে বিমানটি ল্যান্ডিং করান।',
+      messageEn: 'Land the aircraft on the runway first.',
+    };
+  }
+  if (flight.handlingStatus === 'runway_landing') {
+    return {
+      state,
+      ok: false,
+      messageBn: 'বিমানটি রানওয়ে দিয়ে স্ট্যান্ডে আসছে — একটু অপেক্ষা করুন।',
+      messageEn: 'Aircraft is taxiing on the runway to the stand.',
+    };
+  }
+  if (flight.handlingStatus === 'runway_takeoff') {
+    return {
+      state,
+      ok: false,
+      messageBn: 'বিমানটি রানওয়ে দিয়ে টেক অফ করছে।',
+      messageEn: 'Aircraft is taking off on the runway.',
+    };
+  }
+  if (flight.handlingStatus === 'waiting_takeoff') {
+    return {
+      state,
+      ok: false,
+      messageBn: 'হ্যান্ডলিং শেষ — এখন টেক অফের জন্য প্রস্তুত।',
+      messageEn: 'Handling done — ready for takeoff.',
+    };
+  }
+  if (flight.handlingStatus === 'done') {
+    return { state, ok: false, messageBn: 'ইতিমধ্যে সম্পন্ন হয়েছে।', messageEn: 'Already completed.' };
+  }
+  if (flight.handlingStatus === 'handling') {
+    return { state, ok: false, messageBn: 'হ্যান্ডলিং চলছে।', messageEn: 'Handling in progress.' };
+  }
+
+  const gates = getAirportGates(activeAp);
+  const preAssignedGate = flight.assignedGateId
+    ? gates.find(
+        (g) =>
+          g.id === flight.assignedGateId &&
+          categoryIndex(g.category) >= categoryIndex(flight.category)
+      ) ?? null
+    : null;
+
+  let gate = preAssignedGate;
+  if (!gate) {
+    const res = findFreeCompatibleGate(activeAp, queue, flight.category);
+    if (!res.hasAnyCompatible) {
+      return {
+        state,
+        ok: false,
+        messageBn: `ক্যাটাগরি ${flight.category} গেট প্রয়োজন! গেট আপগ্রেড করুন।`,
+        messageEn: `Needs Cat ${flight.category} Gate! Upgrade a gate first.`,
+      };
+    }
+    if (!res.gate) {
+      return {
+        state,
+        ok: false,
+        messageBn: `ক্যাটাগরি ${flight.category}+ গেট এই মুহূর্তে ব্যস্ত।`,
+        messageEn: `Cat ${flight.category}+ gates are currently busy.`,
+      };
+    }
+    gate = res.gate;
+  }
+
+  const { freeCrew } = getAirportHandlingStats(activeAp, queue);
+  const dailyStatus = getDailyFreeCrewStatus(state, now);
+  const hasDailyFree = dailyStatus.availableCount > 0 && !dailyStatus.inUseFlightId;
+
+  let usesDailyFreeCrew = false;
+  if (freeCrew < flight.requiredCrew) {
+    if (hasDailyFree && freeCrew + dailyStatus.availableCount >= flight.requiredCrew) {
+      usesDailyFreeCrew = true;
+    } else {
+      return {
+        state,
+        ok: false,
+        messageBn: `পর্যাপ্ত ক্রু নেই! প্রয়োজন ${flight.requiredCrew}, ফ্রি আছে ${freeCrew}। গেট আনলক বা ক্রু নিয়োগ করুন।`,
+        messageEn: `Not enough crew! Need ${flight.requiredCrew}, free ${freeCrew}. Unlock a gate or hire crew.`,
+      };
+    }
+  }
+
   if (state.cash < flight.serviceCost) {
     return {
       state,
       ok: false,
-      messageBn: `গ্রাউন্ড সার্ভিসিংয়ের জন্য $${flight.serviceCost} প্রয়োজন।`,
-      messageEn: `Need $${flight.serviceCost} for ground handling.`,
+      messageBn: `গ্রাউন্ড সার্ভিসিংয়ের জন্য $${flight.serviceCost.toLocaleString()} প্রয়োজন।`,
+      messageEn: `Need $${flight.serviceCost.toLocaleString()} for ground servicing.`,
     };
   }
 
-  const nextCash = Math.round(state.cash + flight.netIncome);
-  const nextAirports = state.airports.map((ap) =>
-    ap.iata === flight.destinationIata
+  const effectiveMinutes = computeEffectiveHandlingMinutes(
+    activeAp,
+    flight.handlingMinutes,
+    flight.requiredEquipment
+  );
+  const durationMs = Math.round(effectiveMinutes * MS_PER_GAME_MINUTE);
+  const nextCash = Math.round(state.cash - flight.serviceCost);
+
+  const nextQueue = queue.map((f) =>
+    f.id === flightId
       ? {
-          ...ap,
-          flightsHandledTotal: ap.flightsHandledTotal + 1,
-          totalEarned: ap.totalEarned + flight.netIncome,
+          ...f,
+          handlingStatus: 'handling' as const,
+          assignedGateId: gate.id,
+          usesDailyFreeCrew,
+          handlingStartedAt: now,
+          handlingEndsAt: now + durationMs,
         }
-      : ap
+      : f
   );
 
-  const nextState: GameState = {
-    ...state,
-    cash: nextCash,
-    airports: nextAirports,
-    handledFlightIdsThisShift: [...state.handledFlightIdsThisShift, flightId],
-    shiftHandlingProfit: state.shiftHandlingProfit + flight.netIncome,
-    shiftFlightsCount: state.shiftFlightsCount + 1,
-    shiftPassengersCount: state.shiftPassengersCount + flight.passengers,
-    transactions: addTransaction(
-      state,
-      'Flight Service',
-      `${flight.flightCode} (${flight.aircraftCode}) → +$${flight.netIncome.toLocaleString()}`,
-      `${flight.flightCode} (${flight.aircraftCode}) serviced → +$${flight.netIncome.toLocaleString()}`,
-      flight.netIncome,
-      nextCash
-    ),
-  };
-
   return {
-    state: nextState,
+    state: {
+      ...state,
+      cash: nextCash,
+      dailyFreeCrewCount: usesDailyFreeCrew ? 0 : dailyStatus.availableCount,
+      dailyFreeCrewFlightId: usesDailyFreeCrew
+        ? flightId
+        : (state.dailyFreeCrewFlightId ?? null),
+      dailyFreeCrewResetAt: usesDailyFreeCrew ? 0 : dailyStatus.resetAt,
+      incomingFlights: nextQueue,
+      queuesByAirport: {
+        ...state.queuesByAirport,
+        [activeAp.id]: nextQueue,
+      },
+      transactions: addTransaction(
+        state,
+        'Ground Dispatch',
+        `${flight.flightCode} · গেট ${gate.number} (Cat ${gate.category})`,
+        `${flight.flightCode} · Gate ${gate.number} (Cat ${gate.category})`,
+        -flight.serviceCost,
+        nextCash
+      ),
+    },
     ok: true,
-    messageBn: `${flight.flightCode} সার্ভিস সম্পন্ন! +$${flight.netIncome.toLocaleString()} আয় হয়েছে।`,
-    messageEn: `${flight.flightCode} serviced! Earned +$${flight.netIncome.toLocaleString()}.`,
+    messageBn: `${flight.flightCode} গেট ${gate.number}-এ হ্যান্ডলিং শুরু (${effectiveMinutes} মিনিট)`,
+    messageEn: `${flight.flightCode} handling at Gate ${gate.number} (${effectiveMinutes} min)`,
   };
 }
 
-export function serviceAllFlights(state: GameState): EngineResult {
-  const remaining = state.incomingFlights.filter(
-    (f) => !state.handledFlightIdsThisShift.includes(f.id)
-  );
-  if (remaining.length === 0) {
-    return { state, ok: false, messageBn: 'সার্ভিস দেওয়ার মতো ফ্লাইট বাকি নেই।', messageEn: 'No remaining flights.' };
-  }
+export function tickFlightHandling(
+  state: GameState,
+  now = Date.now()
+): {
+  state: GameState;
+  completedFlights: IncomingFlightCard[];
+  landedFlights: IncomingFlightCard[];
+  departedFlights: IncomingFlightCard[];
+} | null {
+  const completedFlights: IncomingFlightCard[] = [];
+  const landedFlights: IncomingFlightCard[] = [];
+  const departedFlights: IncomingFlightCard[] = [];
+  let changed = false;
 
-  let current = state;
-  let servicedCount = 0;
-  let totalProfit = 0;
+  const nextQueuesByAirport: Record<string, IncomingFlightCard[]> = {
+    ...state.queuesByAirport,
+  };
 
-  for (const flight of remaining) {
-    if (current.cash < flight.serviceCost) break;
-    const res = serviceFlight(current, flight.id);
-    if (res.ok) {
-      current = res.state;
-      servicedCount += 1;
-      totalProfit += flight.netIncome;
+  let nextDailyFreeCrewCount =
+    typeof state.dailyFreeCrewCount === 'number'
+      ? state.dailyFreeCrewCount
+      : DAILY_FREE_CREW_AMOUNT;
+  let nextDailyFreeCrewFlightId = state.dailyFreeCrewFlightId ?? null;
+  let nextDailyFreeCrewResetAt = state.dailyFreeCrewResetAt ?? 0;
+
+  let nextCash = state.cash;
+  let nextHandledIds = [...state.handledFlightIdsThisShift];
+  let nextShiftHandlingProfit = state.shiftHandlingProfit;
+  let nextShiftFlightsCount = state.shiftFlightsCount;
+  let nextShiftPassengersCount = state.shiftPassengersCount;
+  let nextTransactions = state.transactions;
+  let nextAirports = state.airports;
+
+  for (const apId of Object.keys(nextQueuesByAirport)) {
+    const queue = nextQueuesByAirport[apId] ?? [];
+    let queueChanged = false;
+    const updatedQueue = queue.map((flt) => {
+      if (
+        flt.handlingStatus === 'runway_landing' &&
+        typeof flt.runwayEndsAt === 'number' &&
+        now >= flt.runwayEndsAt
+      ) {
+        changed = true;
+        queueChanged = true;
+        landedFlights.push(flt);
+        return {
+          ...flt,
+          handlingStatus: 'queued' as const,
+          assignedRunwayIndex: undefined,
+          runwayStartedAt: undefined,
+          runwayEndsAt: undefined,
+        };
+      }
+
+      if (
+        flt.handlingStatus === 'handling' &&
+        typeof flt.handlingEndsAt === 'number' &&
+        now >= flt.handlingEndsAt
+      ) {
+        changed = true;
+        queueChanged = true;
+        completedFlights.push(flt);
+
+        if (flt.usesDailyFreeCrew || nextDailyFreeCrewFlightId === flt.id) {
+          nextDailyFreeCrewFlightId = null;
+          nextDailyFreeCrewCount = 0;
+          nextDailyFreeCrewResetAt = now + DAILY_FREE_CREW_COOLDOWN_MS;
+        }
+
+        return {
+          ...flt,
+          handlingStatus: 'waiting_takeoff' as const,
+          assignedGateId: undefined,
+        };
+      }
+
+      if (
+        flt.handlingStatus === 'runway_takeoff' &&
+        typeof flt.runwayEndsAt === 'number' &&
+        now >= flt.runwayEndsAt
+      ) {
+        changed = true;
+        queueChanged = true;
+        departedFlights.push(flt);
+
+        nextCash = Math.round(nextCash + flt.grossPayout);
+        if (!nextHandledIds.includes(flt.id)) {
+          nextHandledIds = [...nextHandledIds, flt.id];
+        }
+        nextShiftHandlingProfit += flt.netIncome;
+        nextShiftFlightsCount += 1;
+        nextShiftPassengersCount += flt.passengers;
+        nextAirports = nextAirports.map((ap) =>
+          ap.id === apId
+            ? {
+                ...ap,
+                flightsHandledTotal: ap.flightsHandledTotal + 1,
+                totalEarned: ap.totalEarned + flt.netIncome,
+              }
+            : ap
+        );
+        const tx: TransactionRecord = {
+          id: uid('tx'),
+          shift: state.currentShift,
+          category: 'Flight Payout',
+          descriptionBn: `${flt.flightCode} টেক অফ (${flt.aircraftCode}) → +$${flt.grossPayout.toLocaleString()}`,
+          descriptionEn: `${flt.flightCode} Takeoff (${flt.aircraftCode}) → +$${flt.grossPayout.toLocaleString()}`,
+          amount: Math.round(flt.grossPayout),
+          balanceAfter: Math.round(nextCash),
+        };
+        nextTransactions = [tx, ...nextTransactions].slice(0, 120);
+
+        return {
+          ...flt,
+          handlingStatus: 'done' as const,
+          assignedRunwayIndex: undefined,
+          runwayStartedAt: undefined,
+          runwayEndsAt: undefined,
+        };
+      }
+
+      return flt;
+    });
+
+    if (queueChanged) {
+      nextQueuesByAirport[apId] = updatedQueue;
     }
   }
 
-  if (servicedCount === 0) {
+  // Refresh 3 free crew automatically after 24 hours
+  if (
+    !nextDailyFreeCrewFlightId &&
+    nextDailyFreeCrewResetAt > 0 &&
+    now >= nextDailyFreeCrewResetAt
+  ) {
+    changed = true;
+    nextDailyFreeCrewCount = DAILY_FREE_CREW_AMOUNT;
+    nextDailyFreeCrewResetAt = 0;
+  }
+
+  if (!changed) return null;
+
+  return {
+    state: {
+      ...state,
+      cash: nextCash,
+      airports: nextAirports,
+      handledFlightIdsThisShift: nextHandledIds,
+      shiftHandlingProfit: nextShiftHandlingProfit,
+      shiftFlightsCount: nextShiftFlightsCount,
+      shiftPassengersCount: nextShiftPassengersCount,
+      transactions: nextTransactions,
+      dailyFreeCrewCount: nextDailyFreeCrewCount,
+      dailyFreeCrewFlightId: nextDailyFreeCrewFlightId,
+      dailyFreeCrewResetAt: nextDailyFreeCrewResetAt,
+      queuesByAirport: nextQueuesByAirport,
+      incomingFlights: nextQueuesByAirport[state.activeAirportId] ?? state.incomingFlights,
+    },
+    completedFlights,
+    landedFlights,
+    departedFlights,
+  };
+}
+
+export function takeoffFlight(
+  state: GameState,
+  flightId: string,
+  now = Date.now()
+): EngineResult {
+  const activeAp =
+    state.airports.find((a) => a.id === state.activeAirportId) ?? state.airports[0];
+  const queue = state.queuesByAirport[activeAp.id] ?? state.incomingFlights;
+  const flight = queue.find((f) => f.id === flightId);
+
+  if (!flight) {
+    return { state, ok: false, messageBn: 'ফ্লাইট পাওয়া যায়নি।', messageEn: 'Flight not found.' };
+  }
+  if (flight.handlingStatus !== 'waiting_takeoff') {
     return {
       state,
       ok: false,
-      messageBn: 'গ্রাউন্ড সার্ভিসিংয়ের জন্য পর্যাপ্ত নগদ নেই।',
-      messageEn: 'Insufficient cash for ground servicing.',
+      messageBn: 'বিমানটি এখনো টেক অফের জন্য প্রস্তুত নয়।',
+      messageEn: 'Flight is not ready for takeoff yet.',
     };
   }
 
+  const runwayIdx = findFreeRunwayIndex(activeAp.id, queue);
+  if (runwayIdx === null) {
+    return {
+      state,
+      ok: false,
+      messageBn: 'রানওয়ে এখন ব্যস্ত — বিমানটি পার হওয়া পর্যন্ত অপেক্ষা করুন।',
+      messageEn: 'Runway occupied — wait until the current aircraft clears the runway.',
+    };
+  }
+
+  const nextQueue = queue.map((f) =>
+    f.id === flightId
+      ? {
+          ...f,
+          handlingStatus: 'runway_takeoff' as const,
+          assignedRunwayIndex: runwayIdx,
+          runwayStartedAt: now,
+          runwayEndsAt: now + RUNWAY_TRAVERSAL_MS,
+        }
+      : f
+  );
+
   return {
-    state: current,
+    state: {
+      ...state,
+      incomingFlights: nextQueue,
+      queuesByAirport: {
+        ...state.queuesByAirport,
+        [activeAp.id]: nextQueue,
+      },
+    },
     ok: true,
-    messageBn: `${servicedCount}টি ফ্লাইট একসাথে সার্ভিস সম্পন্ন (+$${totalProfit.toLocaleString()})!`,
-    messageEn: `Serviced ${servicedCount} flights (+$${totalProfit.toLocaleString()})!`,
+    messageBn: `${flight.aircraftCode} রানওয়ে-${runwayIdx + 1} দিয়ে টেক অফ করছে...`,
+    messageEn: `${flight.aircraftCode} taking off on Runway-${runwayIdx + 1}...`,
+  };
+}
+
+export function hirePermanentCrew(state: GameState, airportId: string): EngineResult {
+  const ap = state.airports.find((a) => a.id === airportId);
+  if (!ap) return { state, ok: false, messageBn: 'পাওয়া যায়নি।', messageEn: 'Not found.' };
+  if (ap.permanentCrew >= MAX_PERMANENT_CREW) {
+    return {
+      state,
+      ok: false,
+      messageBn: 'স্থায়ী ক্রু সর্বোচ্চ সীমায় পৌঁছেছে।',
+      messageEn: 'Permanent crew at maximum.',
+    };
+  }
+  const cost = computeCrewHireCost(ap);
+  if (state.cash < cost) {
+    return {
+      state,
+      ok: false,
+      messageBn: `স্থায়ী ক্রু নিয়োগে $${cost.toLocaleString()} প্রয়োজন।`,
+      messageEn: `Need $${cost.toLocaleString()} to hire permanent crew.`,
+    };
+  }
+  const def = getWorldAirportDef(airportId);
+  const nextCash = Math.round(state.cash - cost);
+  return {
+    state: {
+      ...state,
+      cash: nextCash,
+      airports: state.airports.map((a) =>
+        a.id === airportId ? { ...a, permanentCrew: a.permanentCrew + 1 } : a
+      ),
+      transactions: addTransaction(
+        state,
+        'Crew Hire',
+        `${def.iata}: +১ স্থায়ী ক্রু নিয়োগ`,
+        `${def.iata}: Hired +1 permanent crew`,
+        -cost,
+        nextCash
+      ),
+    },
+    ok: true,
+    messageBn: `${def.iata}-এ ১ জন স্থায়ী ক্রু যুক্ত হয়েছে!`,
+    messageEn: `Hired +1 permanent crew at ${def.iata}!`,
+  };
+}
+
+
+export function buyGroundEquipment(
+  state: GameState,
+  airportId: string,
+  eqId: GroundEquipmentId
+): EngineResult {
+  const ap = state.airports.find((a) => a.id === airportId);
+  if (!ap) return { state, ok: false, messageBn: 'পাওয়া যায়নি।', messageEn: 'Not found.' };
+  const currentCount = getEquipmentOwnedCount(ap, eqId);
+  if (currentCount >= MAX_EQUIPMENT_PER_AIRPORT) {
+    return {
+      state,
+      ok: false,
+      messageBn: `সর্বোচ্চ ${MAX_EQUIPMENT_PER_AIRPORT}টি কেনা সম্পন্ন হয়েছে।`,
+      messageEn: `Max ${MAX_EQUIPMENT_PER_AIRPORT} already owned.`,
+    };
+  }
+  const eqDef = getGroundEquipmentDef(eqId);
+  if (state.cash < eqDef.buyCost) {
+    return {
+      state,
+      ok: false,
+      messageBn: `${eqDef.nameBn} কিনতে $${eqDef.buyCost.toLocaleString()} প্রয়োজন।`,
+      messageEn: `Need $${eqDef.buyCost.toLocaleString()} to buy ${eqDef.nameEn}.`,
+    };
+  }
+  const def = getWorldAirportDef(airportId);
+  const nextCash = Math.round(state.cash - eqDef.buyCost);
+  const nextCount = currentCount + 1;
+  return {
+    state: {
+      ...state,
+      cash: nextCash,
+      airports: state.airports.map((a) =>
+        a.id === airportId
+          ? {
+              ...a,
+              ownedEquipment: a.ownedEquipment.includes(eqId)
+                ? a.ownedEquipment
+                : [...a.ownedEquipment, eqId],
+              rentedEquipment: a.rentedEquipment.filter((id) => id !== eqId),
+              equipmentCounts: {
+                ...(a.equipmentCounts ?? {}),
+                [eqId]: nextCount,
+              },
+            }
+          : a
+      ),
+      transactions: addTransaction(
+        state,
+        'Equipment Buy',
+        `${def.iata}: ${eqDef.nameBn} ক্রয় (${nextCount}/${MAX_EQUIPMENT_PER_AIRPORT})`,
+        `${def.iata}: Purchased ${eqDef.nameEn} (${nextCount}/${MAX_EQUIPMENT_PER_AIRPORT})`,
+        -eqDef.buyCost,
+        nextCash
+      ),
+    },
+    ok: true,
+    messageBn: `${eqDef.nameBn} (${nextCount}/${MAX_EQUIPMENT_PER_AIRPORT}) কেনা হয়েছে!`,
+    messageEn: `Purchased ${eqDef.nameEn} (${nextCount}/${MAX_EQUIPMENT_PER_AIRPORT})!`,
+  };
+}
+
+export function rentGroundEquipment(
+  state: GameState,
+  airportId: string,
+  eqId: GroundEquipmentId
+): EngineResult {
+  const ap = state.airports.find((a) => a.id === airportId);
+  if (!ap) return { state, ok: false, messageBn: 'পাওয়া যায়নি।', messageEn: 'Not found.' };
+  if (ap.ownedEquipment.includes(eqId) || ap.rentedEquipment.includes(eqId)) {
+    return { state, ok: false, messageBn: 'ইতিমধ্যে সক্রিয় আছে।', messageEn: 'Already available.' };
+  }
+  const eqDef = getGroundEquipmentDef(eqId);
+  if (state.cash < eqDef.rentCost) {
+    return {
+      state,
+      ok: false,
+      messageBn: `${eqDef.nameBn} ভাড়ায় $${eqDef.rentCost.toLocaleString()} প্রয়োজন।`,
+      messageEn: `Need $${eqDef.rentCost.toLocaleString()} to rent ${eqDef.nameEn}.`,
+    };
+  }
+  const def = getWorldAirportDef(airportId);
+  const nextCash = Math.round(state.cash - eqDef.rentCost);
+  return {
+    state: {
+      ...state,
+      cash: nextCash,
+      airports: state.airports.map((a) =>
+        a.id === airportId
+          ? { ...a, rentedEquipment: [...a.rentedEquipment, eqId] }
+          : a
+      ),
+      transactions: addTransaction(
+        state,
+        'Equipment Rent',
+        `${def.iata}: ${eqDef.nameBn} ভাড়া (১ শিফট)`,
+        `${def.iata}: Rented ${eqDef.nameEn} (1 shift)`,
+        -eqDef.rentCost,
+        nextCash
+      ),
+    },
+    ok: true,
+    messageBn: `এই শিফটের জন্য ${eqDef.nameBn} ভাড়া নেওয়া হয়েছে।`,
+    messageEn: `Rented ${eqDef.nameEn} for this shift.`,
   };
 }
 
 export function advanceShift(state: GameState): EngineResult {
+  const hasHandlingInProgress = Object.values(state.queuesByAirport).some((q) =>
+    q.some(
+      (f) =>
+        f.handlingStatus === 'handling' ||
+        f.handlingStatus === 'runway_landing' ||
+        f.handlingStatus === 'runway_takeoff'
+    )
+  );
+  if (hasHandlingInProgress) {
+    return {
+      state,
+      ok: false,
+      messageBn: 'বিমান রানওয়ে বা হ্যান্ডলিংয়ে আছে — সম্পন্ন হওয়া পর্যন্ত অপেক্ষা করুন।',
+      messageEn: 'Aircraft is still on runway or in handling — wait until complete.',
+    };
+  }
+
   const fleetIncome = state.aircraft.reduce(
     (sum, p) => sum + computeAircraftShiftIncome(state, p),
     0
@@ -340,28 +1091,34 @@ export function advanceShift(state: GameState): EngineResult {
     return sum + m.flightsPerShift * m.passengersPerFlight;
   }, 0);
 
-  const updatedAirports = state.airports.map((ap) => {
+  // Reset shift-only crew & equipment rentals on shift rollover
+  const updatedAirports: OwnedAirport[] = state.airports.map((ap) => {
     const apIncome = computeAirportShiftPassiveIncome(ap);
     const assignedFlights = updatedAircraft
       .filter((p) => p.assignedAirportId === ap.id)
       .reduce((s, p) => s + getAircraftModel(p.modelId).flightsPerShift, 0);
     return {
       ...ap,
+      rentedCrew: 0,
+      rentedEquipment: [],
       flightsHandledTotal: ap.flightsHandledTotal + assignedFlights,
       totalEarned: ap.totalEarned + apIncome,
     };
   });
 
   const nextShift = state.currentShift + 1;
+  const nextQueuesByAirport: Record<string, IncomingFlightCard[]> = {};
+  for (const ap of updatedAirports) {
+    nextQueuesByAirport[ap.id] = generateIncomingFlightsForAirport(
+      nextShift,
+      state.seed,
+      ap,
+      updatedAircraft
+    );
+  }
   const activeAp =
     updatedAirports.find((a) => a.id === state.activeAirportId) ?? updatedAirports[0];
-
-  const nextFlights = generateIncomingFlightsForAirport(
-    nextShift,
-    state.seed,
-    activeAp,
-    updatedAircraft
-  );
+  const nextFlights = nextQueuesByAirport[activeAp.id] ?? [];
 
   const totalFlightsThisShift = state.shiftFlightsCount + extraFleetFlights;
   const totalPassengersThisShift = state.shiftPassengersCount + extraPassengers;
@@ -392,6 +1149,7 @@ export function advanceShift(state: GameState): EngineResult {
     airports: updatedAirports,
     aircraft: updatedAircraft,
     incomingFlights: nextFlights,
+    queuesByAirport: nextQueuesByAirport,
     handledFlightIdsThisShift: [],
     shiftHandlingProfit: 0,
     shiftFlightsCount: 0,
@@ -401,8 +1159,8 @@ export function advanceShift(state: GameState): EngineResult {
     transactions: addTransaction(
       state,
       'Shift Settlement',
-      `শিফট ${state.currentShift} বিমান ও টার্মিনাল আয় জমা`,
-      `Shift ${state.currentShift} fleet & terminal settlement`,
+      `শিফট ${state.currentShift} নিষ্পত্তি`,
+      `Shift ${state.currentShift} settlement`,
       passiveNet,
       nextCash
     ),
@@ -424,8 +1182,8 @@ export function advanceShift(state: GameState): EngineResult {
   return {
     state: nextState,
     ok: true,
-    messageBn: `শিফট ${nextShift} শুরু! ফ্লিট ও টার্মিনাল আয় জমা হয়েছে।`,
-    messageEn: `Shift ${nextShift} started! Fleet & terminal earnings credited.`,
+    messageBn: `শিফট ${nextShift} শুরু!`,
+    messageEn: `Shift ${nextShift} started!`,
     shiftSummary,
   };
 }
@@ -439,22 +1197,23 @@ export function switchActiveAirport(state: GameState, airportId: string): Engine
     return { state, ok: true, messageBn: '', messageEn: '' };
   }
   const def = getWorldAirportDef(airportId);
-  const newQueue = generateIncomingFlightsForAirport(
-    state.currentShift,
-    state.seed,
-    target,
-    state.aircraft
-  );
+  const existingQueue =
+    state.queuesByAirport[airportId] ??
+    generateIncomingFlightsForAirport(state.currentShift, state.seed, target, state.aircraft);
+
   return {
     state: {
       ...state,
       activeAirportId: airportId,
-      incomingFlights: newQueue,
-      handledFlightIdsThisShift: [],
+      incomingFlights: existingQueue,
+      queuesByAirport: {
+        ...state.queuesByAirport,
+        [airportId]: existingQueue,
+      },
     },
     ok: true,
-    messageBn: `${def.nameBn} (${def.iata})-এ কন্ট্রোল টাওয়ার স্থানান্তর করা হয়েছে।`,
-    messageEn: `Switched tower operations to ${def.nameEn} (${def.iata}).`,
+    messageBn: `${def.nameBn} (${def.iata})`,
+    messageEn: `${def.nameEn} (${def.iata})`,
   };
 }
 
@@ -465,7 +1224,7 @@ export function upgradeAirportStar(state: GameState, airportId: string): EngineR
     return {
       state,
       ok: false,
-      messageBn: 'এই এয়ারপোর্টটি ইতিমধ্যে ৩-স্টার আন্তর্জাতিক মানের!',
+      messageBn: 'ইতিমধ্যে ৩-স্টার আন্তর্জাতিক মানের!',
       messageEn: 'Already at 3-Star International!',
     };
   }
@@ -487,7 +1246,13 @@ export function upgradeAirportStar(state: GameState, airportId: string): EngineR
   const updatedAirports = state.airports.map((a) =>
     a.id === airportId ? { ...a, starTier: nextTier } : a
   );
-  const updatedActive = updatedAirports.find((a) => a.id === state.activeAirportId) ?? updatedAirports[0];
+  const updatedTarget = updatedAirports.find((a) => a.id === airportId) ?? updatedAirports[0];
+  const updatedQueue = generateIncomingFlightsForAirport(
+    state.currentShift,
+    state.seed,
+    updatedTarget,
+    state.aircraft
+  );
 
   const tierLabelBn = nextTier === 2 ? '২-স্টার রিজিয়নাল' : '৩-স্টার আন্তর্জাতিক';
   const tierLabelEn = nextTier === 2 ? '2-Star Regional' : '3-Star International';
@@ -497,72 +1262,182 @@ export function upgradeAirportStar(state: GameState, airportId: string): EngineR
       ...state,
       cash: nextCash,
       airports: updatedAirports,
+      queuesByAirport: {
+        ...state.queuesByAirport,
+        [airportId]: updatedQueue,
+      },
       incomingFlights:
-        state.activeAirportId === airportId
-          ? generateIncomingFlightsForAirport(
-              state.currentShift,
-              state.seed,
-              updatedActive,
-              state.aircraft
-            )
-          : state.incomingFlights,
+        state.activeAirportId === airportId ? updatedQueue : state.incomingFlights,
       transactions: addTransaction(
         state,
         'Star Upgrade',
-        `${def.nameBn} → ${tierLabelBn} আপগ্রেড`,
-        `${def.nameEn} upgraded to ${tierLabelEn}`,
+        `${def.nameBn} → ${tierLabelBn}`,
+        `${def.nameEn} → ${tierLabelEn}`,
         -cost,
         nextCash
       ),
     },
     ok: true,
-    messageBn: `অভিনন্দন! ${def.nameBn} এখন ${tierLabelBn} এয়ারপোর্ট!`,
-    messageEn: `Congratulations! ${def.nameEn} is now a ${tierLabelEn} airport!`,
+    messageBn: `${def.nameBn} এখন ${tierLabelBn}!`,
+    messageEn: `${def.nameEn} upgraded to ${tierLabelEn}!`,
   };
 }
 
-export function expandAirportGates(state: GameState, airportId: string): EngineResult {
+export function expandAirportGates(
+  state: GameState,
+  airportId: string,
+  targetGateNumber?: number
+): EngineResult {
   const ap = state.airports.find((a) => a.id === airportId);
   if (!ap) return { state, ok: false, messageBn: 'পাওয়া যায়নি।', messageEn: 'Not found.' };
-  if (ap.gatesLevel >= 6) {
-    return { state, ok: false, messageBn: 'গেট সর্বোচ্চ পর্যায়ে আছে।', messageEn: 'Gates maxed.' };
-  }
   const def = getWorldAirportDef(airportId);
-  const cost = Math.round(3200 * ap.gatesLevel * ap.starTier);
+  const currentGates = getAirportGates(ap);
+  if (currentGates.length >= def.maxGates) {
+    return {
+      state,
+      ok: false,
+      messageBn: `${def.iata}-এর সব ${def.maxGates}টি গেট আনলক হয়েছে!`,
+      messageEn: `All ${def.maxGates} gates at ${def.iata} unlocked!`,
+    };
+  }
+
+  const ownedNumbers = new Set(currentGates.map((g) => g.number));
+  let nextNum = 0;
+  if (
+    typeof targetGateNumber === 'number' &&
+    targetGateNumber >= 1 &&
+    targetGateNumber <= def.maxGates &&
+    !ownedNumbers.has(targetGateNumber)
+  ) {
+    nextNum = targetGateNumber;
+  } else {
+    for (let n = 1; n <= def.maxGates; n++) {
+      if (!ownedNumbers.has(n)) {
+        nextNum = n;
+        break;
+      }
+    }
+  }
+  if (nextNum <= 0) {
+    return {
+      state,
+      ok: false,
+      messageBn: `${def.iata}-এর সব ${def.maxGates}টি গেট আনলক হয়েছে!`,
+      messageEn: `All ${def.maxGates} gates at ${def.iata} unlocked!`,
+    };
+  }
+
+  const cost =
+    typeof targetGateNumber === 'number'
+      ? computeGateUnlockCostForNumber(ap, nextNum)
+      : computeGateExpandCost(ap);
   if (state.cash < cost) {
     return {
       state,
       ok: false,
-      messageBn: `গেট বাড়াতে $${cost.toLocaleString()} প্রয়োজন।`,
-      messageEn: `Need $${cost.toLocaleString()} to expand gates.`,
+      messageBn: `গেট আনলক করতে $${cost.toLocaleString()} প্রয়োজন।`,
+      messageEn: `Need $${cost.toLocaleString()} to unlock next gate.`,
     };
   }
   const nextCash = Math.round(state.cash - cost);
+  const nextGate = {
+    id: `G${nextNum}`,
+    number: nextNum,
+    category: 'A' as const,
+  };
+  const updatedGates = [...currentGates, nextGate].sort((a, b) => a.number - b.number);
+
   return {
     state: {
       ...state,
       cash: nextCash,
       airports: state.airports.map((a) =>
-        a.id === airportId ? { ...a, gatesLevel: a.gatesLevel + 1 } : a
+        a.id === airportId
+          ? {
+              ...a,
+              gates: updatedGates,
+              gatesLevel: updatedGates.length,
+              permanentCrew: a.permanentCrew + 3,
+            }
+          : a
       ),
       transactions: addTransaction(
         state,
-        'Gate Expansion',
-        `${def.iata} গেট সম্প্রসারণ (লেভেল ${ap.gatesLevel + 1})`,
-        `${def.iata} gate expansion (Lv ${ap.gatesLevel + 1})`,
+        'Gate Unlock',
+        `${def.iata}: স্ট্যান্ড G${nextNum} ক্রয় (+৩ স্থায়ী ক্রু)`,
+        `${def.iata}: Unlocked Stand G${nextNum} (+3 permanent crew)`,
         -cost,
         nextCash
       ),
     },
     ok: true,
-    messageBn: `${def.iata}-তে নতুন গেট যুক্ত হয়েছে!`,
-    messageEn: `Added new gates at ${def.iata}!`,
+    messageBn: `${def.iata}-এ স্ট্যান্ড G${nextNum} কেনা হয়েছে (+৩ স্থায়ী ক্রু)!`,
+    messageEn: `Unlocked Stand G${nextNum} at ${def.iata} (+3 permanent crew)!`,
+  };
+}
+
+export function upgradeGateCategory(
+  state: GameState,
+  airportId: string,
+  gateId: string
+): EngineResult {
+  const ap = state.airports.find((a) => a.id === airportId);
+  if (!ap) return { state, ok: false, messageBn: 'পাওয়া যায়নি।', messageEn: 'Not found.' };
+  const gates = getAirportGates(ap);
+  const gate = gates.find((g) => g.id === gateId);
+  if (!gate) return { state, ok: false, messageBn: 'গেট পাওয়া যায়নি।', messageEn: 'Gate not found.' };
+
+  const nextCat = getNextGateCategory(gate.category);
+  const cost = computeGateCategoryUpgradeCost(ap, gate.category);
+  if (!nextCat || cost === null) {
+    return {
+      state,
+      ok: false,
+      messageBn: `গেট G${gate.number} ইতিমধ্যে সর্বোচ্চ ক্যাটাগরি G-তে আছে।`,
+      messageEn: `Gate G${gate.number} is already at max Category G.`,
+    };
+  }
+  if (state.cash < cost) {
+    return {
+      state,
+      ok: false,
+      messageBn: `গেট G${gate.number} Cat ${nextCat}-তে আপগ্রেড করতে $${cost.toLocaleString()} প্রয়োজন।`,
+      messageEn: `Need $${cost.toLocaleString()} to upgrade Gate G${gate.number} to Cat ${nextCat}.`,
+    };
+  }
+
+  const def = getWorldAirportDef(airportId);
+  const nextCash = Math.round(state.cash - cost);
+  const updatedGates = gates.map((g) =>
+    g.id === gateId ? { ...g, category: nextCat } : g
+  );
+  const updatedAirports = state.airports.map((a) =>
+    a.id === airportId ? { ...a, gates: updatedGates } : a
+  );
+
+  return {
+    state: {
+      ...state,
+      cash: nextCash,
+      airports: updatedAirports,
+      transactions: addTransaction(
+        state,
+        'Gate Upgrade',
+        `${def.iata}: গেট G${gate.number} → Cat ${nextCat}`,
+        `${def.iata}: Gate G${gate.number} → Cat ${nextCat}`,
+        -cost,
+        nextCash
+      ),
+    },
+    ok: true,
+    messageBn: `গেট G${gate.number} এখন ক্যাটাগরি ${nextCat}!`,
+    messageEn: `Gate G${gate.number} upgraded to Category ${nextCat}!`,
   };
 }
 
 export function buyWorldAirport(state: GameState, airportId: string): EngineResult {
   if (state.airports.some((a) => a.id === airportId)) {
-    return { state, ok: false, messageBn: 'আপনি ইতিমধ্যে এই এয়ারপোর্ট কিনেছেন।', messageEn: 'Already owned.' };
+    return { state, ok: false, messageBn: 'ইতিমধ্যে কেনা আছে।', messageEn: 'Already owned.' };
   }
   const def = getWorldAirportDef(airportId);
   if (state.cash < def.unlockPrice) {
@@ -578,8 +1453,19 @@ export function buyWorldAirport(state: GameState, airportId: string): EngineResu
   const newAp: OwnedAirport = {
     id: def.id,
     iata: def.iata,
-    starTier: 1, // Every newly purchased airport starts at 1-Star Local!
+    starTier: 1,
     gatesLevel: 1,
+    gates: [{ id: 'G1', number: 1, category: 'A' }],
+    permanentCrew: 3,
+    rentedCrew: 0,
+    ownedEquipment: ['gpu', 'fuel_truck', 'baggage_loader', 'pushback_tug'],
+    rentedEquipment: [],
+    equipmentCounts: {
+      gpu: 1,
+      fuel_truck: 1,
+      baggage_loader: 1,
+      pushback_tug: 1,
+    },
     facilitiesInstalled: [],
     flightsHandledTotal: 0,
     totalEarned: 0,
@@ -600,19 +1486,22 @@ export function buyWorldAirport(state: GameState, airportId: string): EngineResu
       activeAirportId: newAp.id,
       airports: [...state.airports, newAp],
       incomingFlights: nextFlights,
-      handledFlightIdsThisShift: [],
+      queuesByAirport: {
+        ...state.queuesByAirport,
+        [newAp.id]: nextFlights,
+      },
       transactions: addTransaction(
         state,
         'Buy Airport',
-        `নতুন এয়ারপোর্ট ক্রয়: ${def.nameBn} (${def.iata}) — ১ স্টার`,
-        `Purchased airport: ${def.nameEn} (${def.iata}) — 1-Star Local`,
+        `${def.nameBn} (${def.iata}) ক্রয়`,
+        `Bought ${def.nameEn} (${def.iata})`,
         -def.unlockPrice,
         nextCash
       ),
     },
     ok: true,
-    messageBn: `${def.nameBn} (${def.iata}) কেনা সম্পন্ন! এখন এটি ১-স্টার আঞ্চলিক হিসেবে চালু।`,
-    messageEn: `Purchased ${def.nameEn} (${def.iata})! Now open as a 1-Star Local airport.`,
+    messageBn: `${def.nameBn} (${def.iata}) চালু হয়েছে!`,
+    messageEn: `${def.nameEn} (${def.iata}) unlocked!`,
   };
 }
 
@@ -629,7 +1518,7 @@ export function buyAircraft(
     return {
       state,
       ok: false,
-      messageBn: `এই বিমান পরিচালনার জন্য অন্তত ${model.minAirportStar}-স্টার এয়ারপোর্ট প্রয়োজন।`,
+      messageBn: `অন্তত ${model.minAirportStar}-স্টার এয়ারপোর্ট প্রয়োজন।`,
       messageEn: `Requires at least a ${model.minAirportStar}-Star airport first.`,
     };
   }
@@ -639,7 +1528,7 @@ export function buyAircraft(
     return {
       state,
       ok: false,
-      messageBn: 'সব গেট পূর্ণ! নতুন বিমান রাখতে গেট বাড়ান অথবা নতুন এয়ারপোর্ট কিনুন।',
+      messageBn: 'সব গেট পূর্ণ! গেট বাড়ান অথবা নতুন এয়ারপোর্ট কিনুন।',
       messageEn: 'All gates full! Expand gates or buy another airport.',
     };
   }
@@ -648,8 +1537,8 @@ export function buyAircraft(
     return {
       state,
       ok: false,
-      messageBn: 'এই বিমান কেনার জন্য পর্যাপ্ত তহবিল নেই।',
-      messageEn: 'Insufficient funds to buy this aircraft.',
+      messageBn: 'পর্যাপ্ত তহবিল নেই।',
+      messageEn: 'Insufficient funds.',
     };
   }
 
@@ -665,7 +1554,7 @@ export function buyAircraft(
     registration: reg,
     assignedAirportId: chosenAirport.id,
     purchasePrice: model.purchasePrice,
-    currentValue: Math.round(model.purchasePrice * 0.85),
+    currentValue: Math.round(model.purchasePrice * 0.78),
     upgradeLevel: 1,
     totalFlightsCompleted: 0,
   };
@@ -679,15 +1568,15 @@ export function buyAircraft(
       transactions: addTransaction(
         state,
         'Buy Aircraft',
-        `বিমান ক্রয়: ${model.nameBn} (${chosenAirport.iata})`,
-        `Bought aircraft: ${model.nameEn} (${chosenAirport.iata})`,
+        `${model.nameBn} (${chosenAirport.iata})`,
+        `Bought ${model.nameEn} (${chosenAirport.iata})`,
         -model.purchasePrice,
         nextCash
       ),
     },
     ok: true,
-    messageBn: `${model.nameBn} এখন ${chosenAirport.iata}-তে ফ্লাইট শুরু করেছে!`,
-    messageEn: `${model.nameEn} is now flying out of ${chosenAirport.iata}!`,
+    messageBn: `${model.nameBn} (${chosenAirport.iata}) যুক্ত হয়েছে!`,
+    messageEn: `${model.nameEn} added to ${chosenAirport.iata}!`,
   };
 }
 
@@ -716,8 +1605,8 @@ export function reassignAircraft(
       ),
     },
     ok: true,
-    messageBn: `${model.code} এখন ${ap.iata} থেকে ফ্লাইট পরিচালনা করছে।`,
-    messageEn: `${model.code} reassigned to ${ap.iata}.`,
+    messageBn: `${model.code} → ${ap.iata}`,
+    messageEn: `${model.code} → ${ap.iata}`,
   };
 }
 
@@ -728,7 +1617,7 @@ export function upgradeAircraft(state: GameState, planeId: string): EngineResult
     return { state, ok: false, messageBn: 'সর্বোচ্চ লেভেলে আছে।', messageEn: 'Already maxed.' };
   }
   const model = getAircraftModel(plane.modelId);
-  const cost = Math.round(model.purchasePrice * 0.35 * plane.upgradeLevel);
+  const cost = Math.round(model.purchasePrice * 0.42 * plane.upgradeLevel);
   if (state.cash < cost) {
     return {
       state,
@@ -747,22 +1636,22 @@ export function upgradeAircraft(state: GameState, planeId: string): EngineResult
           ? {
               ...p,
               upgradeLevel: p.upgradeLevel + 1,
-              currentValue: Math.round(p.currentValue + cost * 0.7),
+              currentValue: Math.round(p.currentValue + cost * 0.65),
             }
           : p
       ),
       transactions: addTransaction(
         state,
         'Aircraft Upgrade',
-        `${model.code} আপগ্রেড (লেভেল ${plane.upgradeLevel + 1})`,
-        `${model.code} upgraded (Lv ${plane.upgradeLevel + 1})`,
+        `${model.code} আপগ্রেড (Lv ${plane.upgradeLevel + 1})`,
+        `${model.code} upgrade (Lv ${plane.upgradeLevel + 1})`,
         -cost,
         nextCash
       ),
     },
     ok: true,
-    messageBn: `${model.code} আপগ্রেড হয়েছে (+২৫% আয়)!`,
-    messageEn: `${model.code} upgraded (+25% income)!`,
+    messageBn: `${model.code} আপগ্রেড সম্পন্ন!`,
+    messageEn: `${model.code} upgraded!`,
   };
 }
 
@@ -779,14 +1668,14 @@ export function sellAircraft(state: GameState, planeId: string): EngineResult {
       transactions: addTransaction(
         state,
         'Aircraft Sale',
-        `${model.code} (${plane.registration}) বিক্রি`,
-        `Sold ${model.code} (${plane.registration})`,
+        `${model.code} বিক্রি`,
+        `Sold ${model.code}`,
         plane.currentValue,
         nextCash
       ),
     },
     ok: true,
-    messageBn: `${model.code} বিক্রি হয়েছে (+$${plane.currentValue.toLocaleString()})।`,
+    messageBn: `${model.code} বিক্রি (+$${plane.currentValue.toLocaleString()})।`,
     messageEn: `Sold ${model.code} (+$${plane.currentValue.toLocaleString()}).`,
   };
 }
@@ -806,8 +1695,8 @@ export function buildAirportFacility(
     return {
       state,
       ok: false,
-      messageBn: `এটি নির্মাণের জন্য এয়ারপোর্টটি অন্তত ${fac.minAirportStar}-স্টার হতে হবে।`,
-      messageEn: `Airport must be ${fac.minAirportStar}-Star to build this.`,
+      messageBn: `অন্তত ${fac.minAirportStar}-স্টার প্রয়োজন।`,
+      messageEn: `Requires ${fac.minAirportStar}-Star airport.`,
     };
   }
   if (state.cash < fac.buildCost) {
@@ -833,14 +1722,14 @@ export function buildAirportFacility(
       transactions: addTransaction(
         state,
         'Facility',
-        `${def.iata}-এ ${fac.nameBn} নির্মাণ`,
-        `Built ${fac.nameEn} at ${def.iata}`,
+        `${def.iata}: ${fac.nameBn}`,
+        `${def.iata}: ${fac.nameEn}`,
         -fac.buildCost,
         nextCash
       ),
     },
     ok: true,
-    messageBn: `${fac.nameBn} (${def.iata}) চালু হয়েছে!`,
+    messageBn: `${fac.nameBn} (${def.iata}) চালু!`,
     messageEn: `${fac.nameEn} built at ${def.iata}!`,
   };
 }

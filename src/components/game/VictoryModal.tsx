@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Award } from 'lucide-react';
 import woaVictoryImg from '../../assets/images/woa_victory_emblem_1797400836560.jpg';
 import { getT } from '../../data/i18n';
-import { formatCurrency } from '../../engine/prng';
+import { formatBalance } from '../../engine/prng';
 import { AirportEconomicsSummary, LanguageCode } from '../../types/game';
 
 interface VictoryModalProps {
@@ -42,28 +42,25 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           <h2 className="font-display text-2xl font-extrabold text-[#26201C]">
             {t.victory.title}
           </h2>
-          <p className="mt-2 text-sm text-[#5E544C] leading-relaxed">
-            {t.victory.subtitle}
-          </p>
         </div>
 
         <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#EFE0CF] p-3 text-xs">
           <div>
-            <div className="text-[10px] text-[#665B53]">{t.hud.airportsOwned}</div>
-            <div className="font-mono font-bold tabular-nums mt-0.5">
+            <div className="text-xs font-bold text-[#5E544C]">{t.hud.airportsOwned}</div>
+            <div className="font-mono font-extrabold tabular-nums mt-0.5">
               {economics.airportsCount}/{economics.totalAirportsInWorld}
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-[#665B53]">3★</div>
-            <div className="font-mono font-bold text-[#D97706] tabular-nums mt-0.5">
+            <div className="text-xs font-bold text-[#5E544C]">3★</div>
+            <div className="font-mono font-extrabold text-[#D97706] tabular-nums mt-0.5">
               {economics.threeStarAirportsCount}
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-[#665B53]">{t.hud.cash}</div>
-            <div className="font-mono font-bold text-[#169C5E] tabular-nums mt-0.5">
-              {formatCurrency(economics.cash)}
+            <div className="text-xs font-bold text-[#5E544C]">{t.hud.cash}</div>
+            <div className="font-mono font-extrabold text-[#169C5E] tabular-nums mt-0.5">
+              {formatBalance(economics.cash)}
             </div>
           </div>
         </div>

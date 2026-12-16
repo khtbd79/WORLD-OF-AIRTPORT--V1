@@ -1,21 +1,506 @@
-import { getFacilityDef, getWorldAirportDef, WORLD_AIRPORTS } from '../data/airports';
+import {
+  getFacilityDef,
+  getGroundEquipmentDef,
+  getWorldAirportDef,
+  WORLD_AIRPORTS,
+} from '../data/airports';
 import { getAircraftModel } from '../data/fleet';
 import {
+  AircraftCategory,
   AirportEconomicsSummary,
+  AirportGate,
   AirportStarTier,
   GameState,
+  GroundEquipmentId,
+  IncomingFlightCard,
   OwnedAircraft,
   OwnedAirport,
 } from '../types/game';
 
+export const MAX_PERMANENT_CREW = 500;
+export const MAX_TOTAL_CREW = 503;
+export const MAX_EQUIPMENT_PER_AIRPORT = 50;
+export const DAILY_FREE_CREW_AMOUNT = 3;
+export const DAILY_FREE_CREW_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+export const AIRCRAFT_CATEGORIES: AircraftCategory[] = [
+  'A',
+  'B',
+  'C',
+  'D',
+  'E',
+  'F',
+  'G',
+];
+
+export function categoryIndex(cat: AircraftCategory): number {
+  return AIRCRAFT_CATEGORIES.indexOf(cat);
+}
+
+export function getNextGateCategory(
+  cat: AircraftCategory
+): AircraftCategory | null {
+  const idx = categoryIndex(cat);
+  if (idx < 0 || idx >= AIRCRAFT_CATEGORIES.length - 1) return null;
+  return AIRCRAFT_CATEGORIES[idx + 1];
+}
+
+export function getAirportGates(airport: OwnedAirport): AirportGate[] {
+  if (Array.isArray(airport.gates) && airport.gates.length > 0) {
+    return airport.gates;
+  }
+  return [{ id: 'G1', number: 1, category: 'A' }];
+}
+
+export function getHighestGateCategory(airport: OwnedAirport): AircraftCategory {
+  const gates = getAirportGates(airport);
+  let maxIdx = 0;
+  for (const g of gates) {
+    const idx = categoryIndex(g.category);
+    if (idx > maxIdx) maxIdx = idx;
+  }
+  return AIRCRAFT_CATEGORIES[maxIdx] ?? 'A';
+}
+
+export function findFreeCompatibleGate(
+  airport: OwnedAirport,
+  queue: IncomingFlightCard[],
+  requiredCategory: AircraftCategory,
+  preferredGateId?: string
+): { gate: AirportGate | null; hasAnyCompatible: boolean } {
+  const gates = getAirportGates(airport);
+  const reqIdx = categoryIndex(requiredCategory);
+  const compatible = gates
+    .filter((g) => categoryIndex(g.category) >= reqIdx)
+    .sort((a, b) => categoryIndex(a.category) - categoryIndex(b.category));
+
+  if (compatible.length === 0) {
+    return { gate: null, hasAnyCompatible: false };
+  }
+
+  const busyGateIds = new Set(
+    queue
+      .filter(
+        (f) =>
+          (f.handlingStatus === 'runway_landing' ||
+            f.handlingStatus === 'queued' ||
+            f.handlingStatus === 'handling') &&
+          f.assignedGateId
+      )
+      .map((f) => f.assignedGateId as string)
+  );
+
+  if (preferredGateId) {
+    const preferred = compatible.find(
+      (g) => g.id === preferredGateId && !busyGateIds.has(g.id)
+    );
+    if (preferred) {
+      return { gate: preferred, hasAnyCompatible: true };
+    }
+  }
+
+  const freeGate = compatible.find((g) => !busyGateIds.has(g.id)) ?? null;
+  return { gate: freeGate, hasAnyCompatible: true };
+}
+
+export function getDailyFreeCrewStatus(
+  state: GameState,
+  now = Date.now()
+): {
+  availableCount: number;
+  inUseFlightId: string | null;
+  resetAt: number;
+  msRemaining: number;
+} {
+  const inUseFlightId = state.dailyFreeCrewFlightId ?? null;
+  if (inUseFlightId) {
+    return {
+      availableCount: 0,
+      inUseFlightId,
+      resetAt: state.dailyFreeCrewResetAt ?? 0,
+      msRemaining: 0,
+    };
+  }
+  const resetAt = state.dailyFreeCrewResetAt ?? 0;
+  if (resetAt > now) {
+    return {
+      availableCount: 0,
+      inUseFlightId: null,
+      resetAt,
+      msRemaining: resetAt - now,
+    };
+  }
+  const count =
+    resetAt > 0
+      ? DAILY_FREE_CREW_AMOUNT
+      : typeof state.dailyFreeCrewCount === 'number'
+        ? state.dailyFreeCrewCount
+        : DAILY_FREE_CREW_AMOUNT;
+  return {
+    availableCount: Math.max(0, count),
+    inUseFlightId: null,
+    resetAt: 0,
+    msRemaining: 0,
+  };
+}
+
+export function getEquipmentOwnedCount(
+  airport: OwnedAirport,
+  eqId: GroundEquipmentId
+): number {
+  const fromMap = airport.equipmentCounts?.[eqId];
+  if (typeof fromMap === 'number' && Number.isFinite(fromMap)) {
+    return Math.max(0, Math.min(MAX_EQUIPMENT_PER_AIRPORT, Math.floor(fromMap)));
+  }
+  return airport.ownedEquipment.includes(eqId) ? 1 : 0;
+}
+
 export function getStarMultiplier(star: AirportStarTier): number {
-  if (star === 3) return 3.1;
-  if (star === 2) return 1.85;
+  if (star === 3) return 2.8;
+  if (star === 2) return 1.75;
   return 1.0;
 }
 
 export function getAirportGatesCount(airport: OwnedAirport): number {
-  return 2 + airport.starTier + (airport.gatesLevel - 1) * 2;
+  return getAirportGates(airport).length;
+}
+
+export function computeGateUnlockCostForNumber(
+  airport: OwnedAirport,
+  gateNumber: number
+): number {
+  const starScale = airport.starTier === 3 ? 1.6 : airport.starTier === 2 ? 1.25 : 1.0;
+  return Math.round(4500 * Math.max(1, gateNumber - 1) * starScale);
+}
+
+export function computeGateExpandCost(airport: OwnedAirport): number {
+  const currentGates = getAirportGatesCount(airport);
+  const starScale = airport.starTier === 3 ? 1.6 : airport.starTier === 2 ? 1.25 : 1.0;
+  return Math.round(4500 * currentGates * starScale);
+}
+
+const GATE_UPGRADE_BASE_COST: Record<AircraftCategory, number | null> = {
+  A: 3500,
+  B: 9500,
+  C: 24000,
+  D: 58000,
+  E: 140000,
+  F: 320000,
+  G: null,
+};
+
+export function computeGateCategoryUpgradeCost(
+  airport: OwnedAirport,
+  currentCategory: AircraftCategory
+): number | null {
+  const base = GATE_UPGRADE_BASE_COST[currentCategory];
+  if (base === null) return null;
+  const starScale = 1 + (airport.starTier - 1) * 0.3;
+  return Math.round(base * starScale);
+}
+
+export function computeCrewHireCost(airport: OwnedAirport): number {
+  const starScale = airport.starTier === 3 ? 1.8 : airport.starTier === 2 ? 1.35 : 1.0;
+  return Math.round(2400 * Math.max(1, airport.permanentCrew) * starScale);
+}
+
+export function computeCrewRentCost(airport: OwnedAirport): number {
+  return Math.round(260 * airport.starTier);
+}
+
+export function computeCrewShiftSalary(airport: OwnedAirport): number {
+  const starScale = airport.starTier === 3 ? 1.6 : airport.starTier === 2 ? 1.25 : 1.0;
+  return Math.round(airport.permanentCrew * 95 * starScale);
+}
+
+export function computeEquipmentShiftUpkeep(airport: OwnedAirport): number {
+  const eqIds: GroundEquipmentId[] = [
+    'gpu',
+    'fuel_truck',
+    'baggage_loader',
+    'pushback_tug',
+  ];
+  return eqIds.reduce((sum, eqId) => {
+    const count = getEquipmentOwnedCount(airport, eqId);
+    return sum + count * getGroundEquipmentDef(eqId).shiftUpkeep;
+  }, 0);
+}
+
+export function getAirportAvailableEquipment(
+  airport: OwnedAirport
+): Set<GroundEquipmentId> {
+  const set = new Set<GroundEquipmentId>(airport.rentedEquipment);
+  const eqIds: GroundEquipmentId[] = [
+    'gpu',
+    'fuel_truck',
+    'baggage_loader',
+    'pushback_tug',
+  ];
+  for (const eqId of eqIds) {
+    if (getEquipmentOwnedCount(airport, eqId) > 0) {
+      set.add(eqId);
+    }
+  }
+  return set;
+}
+
+export function getAirportHandlingStats(
+  airport: OwnedAirport,
+  queue: IncomingFlightCard[]
+) {
+  const totalCrew = airport.permanentCrew;
+  const busyCrew = queue
+    .filter((f) => f.handlingStatus === 'handling')
+    .reduce(
+      (sum, f) =>
+        sum +
+        (f.usesDailyFreeCrew
+          ? Math.max(0, f.requiredCrew - DAILY_FREE_CREW_AMOUNT)
+          : f.requiredCrew),
+      0
+    );
+  const freeCrew = Math.max(0, totalCrew - busyCrew);
+  return { totalCrew, busyCrew, freeCrew };
+}
+
+export type HandlingStepId =
+  | 'deboarding'
+  | 'baggage_unload'
+  | 'refuel'
+  | 'cleaning'
+  | 'cargo_load'
+  | 'boarding';
+
+export interface HandlingStepBreakdown {
+  id: HandlingStepId;
+  labelBn: string;
+  labelEn: string;
+  durationSec: number;
+  startSec: number;
+  endSec: number;
+  remainingSec: number;
+  status: 'done' | 'active' | 'pending';
+}
+
+export function getAircraftClassTierInfo(category: AircraftCategory): {
+  tierKey: 'small' | 'medium' | 'large';
+  labelBn: string;
+  labelEn: string;
+  shortBn: string;
+  shortEn: string;
+} {
+  if (category === 'A' || category === 'B') {
+    return {
+      tierKey: 'small',
+      labelBn: 'ক্লাস A–B (কম সময় · কম আয়)',
+      labelEn: 'Class A–B (Short · Low Pay)',
+      shortBn: 'A–B · ছোট',
+      shortEn: 'A–B · Short',
+    };
+  }
+  if (category === 'C' || category === 'D' || category === 'E') {
+    return {
+      tierKey: 'medium',
+      labelBn: 'ক্লাস C–E (মাঝারি সময় · মাঝারি আয়)',
+      labelEn: 'Class C–E (Medium · Balanced)',
+      shortBn: 'C–E · মাঝারি',
+      shortEn: 'C–E · Medium',
+    };
+  }
+  return {
+    tierKey: 'large',
+    labelBn: 'ক্লাস F–G (বড় সময় · বেশি আয়)',
+    labelEn: 'Class F–G (Large · High Pay)',
+    shortBn: 'F–G · বড়',
+    shortEn: 'F–G · Large',
+  };
+}
+
+const HANDLING_STEP_WEIGHTS: Array<{
+  id: HandlingStepId;
+  labelBn: string;
+  labelEn: string;
+  cargoLabelBn?: string;
+  cargoLabelEn?: string;
+  weight: number;
+  eqBoost?: GroundEquipmentId;
+}> = [
+  {
+    id: 'deboarding',
+    labelBn: 'অবতরণ',
+    labelEn: 'Deboard',
+    cargoLabelBn: 'র‍্যাম্প',
+    cargoLabelEn: 'Ramp',
+    weight: 0.11,
+    eqBoost: 'gpu',
+  },
+  {
+    id: 'baggage_unload',
+    labelBn: 'আনলোড',
+    labelEn: 'Unload',
+    weight: 0.14,
+    eqBoost: 'baggage_loader',
+  },
+  {
+    id: 'refuel',
+    labelBn: 'ফুয়েলিং',
+    labelEn: 'Refuel',
+    weight: 0.16,
+    eqBoost: 'fuel_truck',
+  },
+  {
+    id: 'cleaning',
+    labelBn: 'ক্লিনিং',
+    labelEn: 'Cleaning',
+    cargoLabelBn: 'চেকিং',
+    cargoLabelEn: 'Check',
+    weight: 0.27,
+  },
+  {
+    id: 'cargo_load',
+    labelBn: 'লোডিং',
+    labelEn: 'Loading',
+    weight: 0.16,
+    eqBoost: 'baggage_loader',
+  },
+  {
+    id: 'boarding',
+    labelBn: 'বোর্ডিং',
+    labelEn: 'Boarding',
+    cargoLabelBn: 'পুশব্যাক',
+    cargoLabelEn: 'Pushback',
+    weight: 0.16,
+    eqBoost: 'pushback_tug',
+  },
+];
+
+export function computeEffectiveHandlingMinutes(
+  airport: OwnedAirport,
+  baseMinutes: number,
+  requiredEquipment: GroundEquipmentId[] = []
+): number {
+  const availableEq = getAirportAvailableEquipment(airport);
+  let speedPct = 0;
+  for (const eqId of availableEq) {
+    const count = Math.max(1, getEquipmentOwnedCount(airport, eqId));
+    speedPct += getGroundEquipmentDef(eqId).timeBonusPct + (count - 1);
+  }
+  if (airport.starTier === 2) speedPct += 5;
+  if (airport.starTier === 3) speedPct += 10;
+
+  // Missing required equipment doesn't block handling — manual servicing simply takes longer
+  let manualPenaltyPct = 0;
+  for (const reqEq of requiredEquipment) {
+    if (!availableEq.has(reqEq)) {
+      manualPenaltyPct += 25;
+    }
+  }
+
+  const netSpeedPct = Math.min(55, speedPct) - manualPenaltyPct;
+  const effective = baseMinutes * (1 - netSpeedPct / 100);
+  return Math.max(1, Math.round(effective * 10) / 10);
+}
+
+export function computeHandlingStepBreakdown(
+  airport: OwnedAirport,
+  flight: IncomingFlightCard,
+  msPerGameMinute: number,
+  now = Date.now()
+): {
+  totalGameSec: number;
+  remainingGameSec: number;
+  steps: HandlingStepBreakdown[];
+} {
+  const availableEq = getAirportAvailableEquipment(airport);
+  const effMinutes = computeEffectiveHandlingMinutes(
+    airport,
+    flight.handlingMinutes,
+    flight.requiredEquipment
+  );
+  const totalGameSec = Math.max(30, Math.round(effMinutes * 60));
+
+  // Distribute totalGameSec across the 6 handling steps; steps whose equipment is missing take slightly more share
+  const rawWeights = HANDLING_STEP_WEIGHTS.map((step) => {
+    const needsEq =
+      step.eqBoost && flight.requiredEquipment.includes(step.eqBoost);
+    const hasEq = step.eqBoost ? availableEq.has(step.eqBoost) : true;
+    const eqFactor = needsEq && !hasEq ? 1.2 : hasEq && step.eqBoost ? 0.94 : 1.0;
+    return step.weight * eqFactor;
+  });
+  const weightSum = rawWeights.reduce((a, b) => a + b, 0);
+
+  let allocated = 0;
+  const durations = rawWeights.map((w, idx) => {
+    if (idx === rawWeights.length - 1) {
+      return Math.max(4, totalGameSec - allocated);
+    }
+    const sec = Math.max(4, Math.round((w / weightSum) * totalGameSec));
+    allocated += sec;
+    return sec;
+  });
+
+  const isCargo = flight.role === 'cargo';
+  const isDone = flight.handlingStatus === 'done';
+  const isHandling =
+    flight.handlingStatus === 'handling' &&
+    typeof flight.handlingStartedAt === 'number' &&
+    typeof flight.handlingEndsAt === 'number';
+
+  let elapsedGameSec = 0;
+  let remainingGameSec = totalGameSec;
+  if (isDone) {
+    elapsedGameSec = totalGameSec;
+    remainingGameSec = 0;
+  } else if (isHandling && flight.handlingStartedAt && flight.handlingEndsAt) {
+    const totalMs = Math.max(1, flight.handlingEndsAt - flight.handlingStartedAt);
+    const elapsedFrac = Math.max(
+      0,
+      Math.min(1, (now - flight.handlingStartedAt) / totalMs)
+    );
+    elapsedGameSec = elapsedFrac * totalGameSec;
+    const remMs = Math.max(0, flight.handlingEndsAt - now);
+    remainingGameSec = Math.ceil((remMs / msPerGameMinute) * 60);
+  }
+
+  let cursor = 0;
+  const steps: HandlingStepBreakdown[] = HANDLING_STEP_WEIGHTS.map((meta, idx) => {
+    const durationSec = durations[idx];
+    const startSec = cursor;
+    const endSec = cursor + durationSec;
+    cursor = endSec;
+
+    let status: 'done' | 'active' | 'pending' = 'pending';
+    let remainingSec = durationSec;
+
+    if (isDone) {
+      status = 'done';
+      remainingSec = 0;
+    } else if (isHandling) {
+      if (elapsedGameSec >= endSec) {
+        status = 'done';
+        remainingSec = 0;
+      } else if (elapsedGameSec >= startSec) {
+        status = 'active';
+        remainingSec = Math.max(1, Math.ceil(endSec - elapsedGameSec));
+      } else {
+        status = 'pending';
+        remainingSec = durationSec;
+      }
+    }
+
+    return {
+      id: meta.id,
+      labelBn: isCargo && meta.cargoLabelBn ? meta.cargoLabelBn : meta.labelBn,
+      labelEn: isCargo && meta.cargoLabelEn ? meta.cargoLabelEn : meta.labelEn,
+      durationSec,
+      startSec,
+      endSec,
+      remainingSec,
+      status,
+    };
+  });
+
+  return { totalGameSec, remainingGameSec, steps };
 }
 
 export function getAirportFlightBonusMultiplier(airport: OwnedAirport): number {
@@ -29,7 +514,7 @@ export function getAirportFlightBonusMultiplier(airport: OwnedAirport): number {
 export function computeAirportShiftPassiveIncome(airport: OwnedAirport): number {
   const def = getWorldAirportDef(airport.id);
   const starMult = getStarMultiplier(airport.starTier);
-  const gateMult = 1 + (airport.gatesLevel - 1) * 0.22;
+  const gateMult = 1 + (airport.gatesLevel - 1) * 0.2;
   let facilitySum = 0;
   for (const fid of airport.facilitiesInstalled) {
     facilitySum += getFacilityDef(fid).shiftIncome;
@@ -39,9 +524,12 @@ export function computeAirportShiftPassiveIncome(airport: OwnedAirport): number 
 
 export function computeAirportShiftUpkeep(airport: OwnedAirport): number {
   const def = getWorldAirportDef(airport.id);
-  const starScale = airport.starTier === 3 ? 2.1 : airport.starTier === 2 ? 1.45 : 1.0;
-  const gateScale = 1 + (airport.gatesLevel - 1) * 0.12;
-  return Math.round(def.baseShiftUpkeep * starScale * gateScale);
+  const starScale = airport.starTier === 3 ? 2.25 : airport.starTier === 2 ? 1.5 : 1.0;
+  const gateScale = 1 + (airport.gatesLevel - 1) * 0.14;
+  const baseUpkeep = def.baseShiftUpkeep * starScale * gateScale;
+  const crewSalary = computeCrewShiftSalary(airport);
+  const eqUpkeep = computeEquipmentShiftUpkeep(airport);
+  return Math.round(baseUpkeep + crewSalary + eqUpkeep);
 }
 
 export function computeAircraftShiftIncome(state: GameState, plane: OwnedAircraft): number {

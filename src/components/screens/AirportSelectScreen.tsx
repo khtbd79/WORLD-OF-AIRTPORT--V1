@@ -51,7 +51,7 @@ export const AirportSelectScreen: React.FC<AirportSelectScreenProps> = ({
           <ArrowLeft className="h-5 w-5" />
         </button>
 
-        <h1 className="font-display text-xl sm:text-3xl font-bold text-white tracking-tight text-center">
+        <h1 className="font-display text-xl sm:text-3xl font-bold text-white text-center">
           {t.selector.title}
         </h1>
 
@@ -80,6 +80,12 @@ export const AirportSelectScreen: React.FC<AirportSelectScreenProps> = ({
             <div className="mt-1 inline-flex items-center justify-center gap-1.5 text-sm font-bold text-[#5E544C]">
               <Star className="h-4 w-4 fill-[#F59E0B] text-[#D97706]" />
               <span>{t.starShort[1]}</span>
+              <span>·</span>
+              <span className="font-mono text-xs">
+                {language === 'bn'
+                  ? `${airport.runwaysCount} রানওয়ে · ${airport.maxGates} গেট`
+                  : `${airport.runwaysCount} RWY · ${airport.maxGates} Gates`}
+              </span>
             </div>
 
             <div className="my-2 flex justify-center">

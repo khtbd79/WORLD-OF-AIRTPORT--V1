@@ -1,7 +1,7 @@
 import React from 'react';
 import { getT } from '../../data/i18n';
 import { computeAirportEconomics } from '../../engine/finance';
-import { formatCompactCurrency, formatCurrency } from '../../engine/prng';
+import { formatBalance, formatCompactCurrency, formatCurrency } from '../../engine/prng';
 import { GameState, LanguageCode } from '../../types/game';
 import { FinancialChart } from '../charts/FinancialChart';
 
@@ -26,7 +26,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ game, language }) => {
         <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
           {t.reports.title}
         </h2>
-        <p className="mt-1 text-sm text-white/75">{t.reports.subtitle}</p>
       </header>
 
       {/* Summary Strip */}
@@ -34,12 +33,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ game, language }) => {
         <div className="rounded-2xl bg-[#F6E7D7] p-4 text-[#26201C]">
           <div className="text-xs font-semibold text-[#665B53]">{t.hud.cash}</div>
           <div className="mt-1 font-mono text-xl font-extrabold tabular-nums">
-            {formatCurrency(econ.cash)}
+            {formatBalance(econ.cash)}
           </div>
         </div>
         <div className="rounded-2xl bg-[#F6E7D7] p-4 text-[#26201C]">
           <div className="text-xs font-semibold text-[#665B53]">
-            {t.hud.shiftIncome}
+            {t.summaryModal.net}
           </div>
           <div className="mt-1 font-mono text-xl font-extrabold text-[#169C5E] tabular-nums">
             {econ.estimatedNetPerShift >= 0 ? '+' : ''}
@@ -120,23 +119,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ game, language }) => {
               className="py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
             >
               <div className="min-w-0">
-                <div className="font-semibold text-[#26201C] truncate">
+                <div className="font-bold text-[#26201C] truncate">
                   {language === 'bn' ? tx.descriptionBn : tx.descriptionEn}
                 </div>
-                <div className="text-[11px] font-mono text-[#665B53]">
+                <div className="text-xs font-semibold text-[#5E544C]">
                   {t.hud.shiftLabel} {tx.shift} · {tx.category}
                 </div>
               </div>
               <div className="text-right shrink-0">
                 <div
-                  className={`font-mono font-bold tabular-nums ${
+                  className={`font-mono font-extrabold tabular-nums ${
                     tx.amount >= 0 ? 'text-[#169C5E]' : 'text-[#DC2626]'
                   }`}
                 >
                   {tx.amount >= 0 ? '+' : ''}
                   {formatCurrency(tx.amount)}
                 </div>
-                <div className="font-mono text-[11px] text-[#665B53] tabular-nums">
+                <div className="font-mono text-xs font-semibold text-[#5E544C] tabular-nums">
                   {formatCurrency(tx.balanceAfter)}
                 </div>
               </div>
