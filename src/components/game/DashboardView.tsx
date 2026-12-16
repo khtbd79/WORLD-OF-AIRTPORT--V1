@@ -19,25 +19,17 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import {
-  getGroundEquipmentDef,
-  getWorldAirportDef,
-  GROUND_EQUIPMENT,
-} from '../../data/airports';
+import { getWorldAirportDef, GROUND_EQUIPMENT } from '../../data/airports';
 import { getT } from '../../data/i18n';
 import {
   computeAirportShiftPassiveIncome,
   computeAirportShiftUpkeep,
   computeCrewHireCost,
-  computeEffectiveHandlingMinutes,
   computeGateCategoryUpgradeCost,
-  computeGateExpandCost,
   computeGateUnlockCostForNumber,
   computeHandlingStepBreakdown,
   DAILY_FREE_CREW_AMOUNT,
   findFreeCompatibleGate,
-  getAircraftClassTierInfo,
-  getAirportAvailableEquipment,
   getAirportFlightBonusMultiplier,
   getAirportGates,
   getAirportGatesCount,
@@ -188,7 +180,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const gates = getAirportGates(activeAp);
   const gatesCount = getAirportGatesCount(activeAp);
-  const gateExpandCost = computeGateExpandCost(activeAp);
   const passiveIncome = computeAirportShiftPassiveIncome(activeAp);
   const upkeep = computeAirportShiftUpkeep(activeAp);
   const flightBonusPct = Math.round(
@@ -201,7 +192,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
   const dailyFree = getDailyFreeCrewStatus(game, now);
   const crewHireCost = computeCrewHireCost(activeAp);
-  const availableEq = getAirportAvailableEquipment(activeAp);
 
   const remainingFlights = activeQueue.filter((f) => f.handlingStatus !== 'done');
   const waitingLandingFlights = activeQueue.filter(
@@ -225,24 +215,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
   }
 
-  const hasAnyLandableOrActive = activeQueue.some(
-    (f) =>
-      f.handlingStatus === 'runway_landing' ||
-      f.handlingStatus === 'runway_takeoff' ||
-      f.handlingStatus === 'handling' ||
-      f.handlingStatus === 'queued' ||
-      f.handlingStatus === 'waiting_takeoff' ||
-      (f.handlingStatus === 'waiting_landing' &&
-        findFreeCompatibleGate(activeAp, activeQueue, f.category).hasAnyCompatible)
-  );
   const nextWorldAirport = getNextAffordableAirport(game);
 
-  const [selectedFlightId, setSelectedFlightId] = useState<string | null>(
-    remainingFlights[0]?.id ?? activeQueue[0]?.id ?? null
-  );
   const [selectedGateId, setSelectedGateId] = useState<string | null>(null);
   const [selectedRunwayIdx, setSelectedRunwayIdx] = useState<number | null>(null);
   const standSliderRef = useRef<HTMLDivElement | null>(null);
+  const prevLandingIdsRef = useRef<Set<string>>(new Set());
 
   const slideStands = (direction: 'left' | 'right') => {
     const el = standSliderRef.current;
@@ -273,27 +251,45 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   useEffect(() => {
     setSelectedRunwayIdx(null);
+    prevLandingIdsRef.current = new Set(
+      activeQueue
+        .filter((f) => f.handlingStatus === 'runway_landing')
+        .map((f) => f.id)
+    );
     if (standSliderRef.current) {
       standSliderRef.current.scrollLeft = 0;
     }
   }, [activeAp.id]);
 
   useEffect(() => {
-    const stillExists = activeQueue.some((f) => f.id === selectedFlightId);
-    const selectedObj = activeQueue.find((f) => f.id === selectedFlightId);
-    if (!stillExists || (selectedObj && selectedObj.handlingStatus === 'done')) {
-      setSelectedFlightId(remainingFlights[0]?.id ?? activeQueue[0]?.id ?? null);
-    }
-  }, [activeQueue, selectedFlightId]);
+    const currentLanding = activeQueue.filter(
+      (f) => f.handlingStatus === 'runway_landing'
+    );
+    const newlyLanding = currentLanding.find(
+      (f) => !prevLandingIdsRef.current.has(f.id)
+    );
+    prevLandingIdsRef.current = new Set(currentLanding.map((f) => f.id));
 
-  const selectedFlight =
-    activeQueue.find((f) => f.id === selectedFlightId) ??
-    remainingFlights[0] ??
-    activeQueue[0] ??
-    null;
+    if (newlyLanding?.assignedGateId && standSliderRef.current) {
+      const assignedGate = gates.find(
+        (g) => g.id === newlyLanding.assignedGateId
+      );
+      if (assignedGate) {
+        const el = standSliderRef.current;
+        const targetIndex = Math.max(0, assignedGate.number - 1);
+        const targetChild = el.children[targetIndex] as HTMLElement | undefined;
+        el.scrollTo({
+          left: targetChild
+            ? targetChild.offsetLeft
+            : targetIndex * el.clientWidth,
+          behavior: 'smooth',
+        });
+      }
+    }
+  }, [activeQueue, gates]);
 
   const getLandingBlockState = (
-    flt: typeof selectedFlight
+    flt: (typeof activeQueue)[number] | null
   ): 'need_category' | 'gate_busy' | 'runway_busy' | null => {
     if (!flt || flt.handlingStatus !== 'waiting_landing') return null;
     const { gate, hasAnyCompatible } = findFreeCompatibleGate(
@@ -308,7 +304,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return null;
   };
 
-  const getLandingBlockReason = (flt: typeof selectedFlight) => {
+  const getLandingBlockReason = (flt: (typeof activeQueue)[number] | null) => {
     const state = getLandingBlockState(flt);
     if (state === 'need_category' && flt) {
       return language === 'bn' ? `গেট Cat ${flt.category}` : `Cat ${flt.category} Gate`;
@@ -322,7 +318,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return null;
   };
 
-  const getFlightBlockReason = (flt: typeof selectedFlight) => {
+  const getFlightBlockReason = (flt: (typeof activeQueue)[number] | null) => {
     if (!flt) return null;
     if (flt.handlingStatus === 'waiting_landing') {
       return getLandingBlockReason(flt);
@@ -612,9 +608,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            {/* Left/Center: Runway Card(s) + Landing & Takeoff Queue + Gates & Stands + Inspector */}
-            <div className="lg:col-span-7 space-y-4">
+          <div className="space-y-4">
               {/* Standalone Runway Cards (রানওয়ে-1, রানওয়ে-2 ...) */}
               <div className="space-y-3">
                 {def.runwayLabels.map((rwy, rwyIdx) => {
@@ -678,9 +672,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           setSelectedRunwayIdx((prev) =>
                             prev === rwyIdx ? null : rwyIdx
                           );
-                          if (runwayFlight) {
-                            setSelectedFlightId(runwayFlight.id);
-                          }
                         }}
                       />
 
@@ -845,6 +836,68 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                       upgradeCost !== null &&
                                       game.cash >= upgradeCost;
 
+                                    const standRwyProgress =
+                                      occupyingFlight &&
+                                      occupyingFlight.handlingStatus === 'runway_landing' &&
+                                      occupyingFlight.runwayStartedAt &&
+                                      occupyingFlight.runwayEndsAt &&
+                                      occupyingFlight.runwayEndsAt >
+                                        occupyingFlight.runwayStartedAt
+                                        ? Math.max(
+                                            0,
+                                            Math.min(
+                                              100,
+                                              ((now - occupyingFlight.runwayStartedAt) /
+                                                (occupyingFlight.runwayEndsAt -
+                                                  occupyingFlight.runwayStartedAt)) *
+                                                100
+                                            )
+                                          )
+                                        : 0;
+                                    const standRwyRemSec =
+                                      occupyingFlight &&
+                                      occupyingFlight.handlingStatus === 'runway_landing' &&
+                                      occupyingFlight.runwayEndsAt
+                                        ? Math.max(
+                                            0,
+                                            Math.ceil(
+                                              (occupyingFlight.runwayEndsAt - now) / 1000
+                                            )
+                                          )
+                                        : 0;
+                                    const isStandHandling =
+                                      occupyingFlight?.handlingStatus === 'handling';
+                                    const isStandLanding =
+                                      occupyingFlight?.handlingStatus === 'runway_landing';
+                                    const isStandQueued =
+                                      occupyingFlight?.handlingStatus === 'queued';
+                                    const standHandlingTimer =
+                                      isStandHandling && occupyingFlight?.handlingEndsAt
+                                        ? formatHandlingCountdown(
+                                            occupyingFlight.handlingEndsAt,
+                                            now
+                                          )
+                                        : null;
+                                    const standHandlingPct = isStandHandling
+                                      ? getHandlingProgressPct(
+                                          occupyingFlight?.handlingStartedAt,
+                                          occupyingFlight?.handlingEndsAt,
+                                          now
+                                        )
+                                      : 0;
+                                    const standBreakdown =
+                                      isStandHandling && occupyingFlight
+                                        ? computeHandlingStepBreakdown(
+                                            activeAp,
+                                            occupyingFlight,
+                                            MS_PER_GAME_MINUTE,
+                                            now
+                                          )
+                                        : null;
+                                    const standDispatchBlock = isStandQueued
+                                      ? getFlightBlockReason(occupyingFlight)
+                                      : null;
+
                                     return (
                                       <div
                                         key={`stand-${standNum}`}
@@ -853,8 +906,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                             setSelectedGateId((prev) =>
                                               prev === ownedGate.id ? null : ownedGate.id
                                             );
-                                          } else if (occupyingFlight) {
-                                            setSelectedFlightId(occupyingFlight.id);
                                           }
                                         }}
                                         role="button"
@@ -868,35 +919,178 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                                   ? null
                                                   : ownedGate.id
                                               );
-                                            } else if (occupyingFlight) {
-                                              setSelectedFlightId(occupyingFlight.id);
                                             }
                                           }
                                         }}
-                                        className="w-full shrink-0 snap-center snap-always overflow-hidden px-3 py-2 transition-all text-center flex flex-col items-center justify-between gap-2 cursor-pointer"
+                                        className="w-full shrink-0 snap-center snap-always overflow-hidden px-2.5 py-2 transition-all text-center flex flex-col items-center justify-between gap-2 cursor-pointer"
                                       >
-                                        <AirportStandIllustration
-                                          occupied={Boolean(occupyingFlight)}
-                                          selected={isChosenStand}
-                                          className="h-24 w-full max-w-[164px] mx-auto"
-                                        />
+                                        {!occupyingFlight && (
+                                          <AirportStandIllustration
+                                            selected={isChosenStand}
+                                            className="h-24 w-full max-w-[164px] mx-auto"
+                                          />
+                                        )}
 
-                                        <div className="flex items-center justify-center gap-1.5 pt-0.5">
+                                        <div className="flex items-center justify-center pt-0.5">
                                           <span
                                             className={`font-mono text-sm font-extrabold tracking-tight transition-colors ${
                                               isChosenStand
                                                 ? 'rounded-lg bg-[#169C5E] px-2.5 py-0.5 text-white shadow-sm'
-                                                : 'text-[#26201C]'
+                                                : occupyingFlight
+                                                  ? 'rounded-lg bg-[#26201C] px-3 py-0.5 text-[#F7CA44] shadow-sm'
+                                                  : 'text-[#26201C]'
                                             }`}
                                           >
                                             G{ownedGate.number}-{ownedGate.category}
                                           </span>
-                                          {occupyingFlight && (
-                                            <span className="rounded-md bg-[#222B3A] px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-[#F7CA44]">
-                                              {occupyingFlight.aircraftCode}
-                                            </span>
-                                          )}
                                         </div>
+
+                                        {occupyingFlight && (
+                                          <div className="w-full max-w-[260px] rounded-2xl bg-[#1C2430] border border-[#F7CA44]/40 p-2.5 text-left text-white shadow-md space-y-2">
+                                            <div className="flex items-center justify-between gap-1.5">
+                                              <div className="min-w-0 flex items-center gap-1.5 font-mono text-xs font-extrabold truncate">
+                                                <span className="text-white">
+                                                  {occupyingFlight.aircraftCode}
+                                                </span>
+                                                <span className="text-[#F7CA44]">
+                                                  {occupyingFlight.originIata}→
+                                                  {occupyingFlight.destinationIata}
+                                                </span>
+                                              </div>
+                                              <span className="font-mono text-[11px] font-extrabold text-[#34D399] tabular-nums shrink-0">
+                                                +{formatCurrency(occupyingFlight.netIncome)}
+                                              </span>
+                                            </div>
+
+                                            <div className="flex items-center justify-between gap-1.5">
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-white text-[#1D2634] font-mono text-[10px] font-black leading-none shrink-0">
+                                                  {occupyingFlight.category}
+                                                </span>
+                                                {occupyingFlight.role === 'cargo' ||
+                                                occupyingFlight.passengers === 0 ? (
+                                                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-white/90">
+                                                    <Package className="h-3 w-3 text-white/75" />
+                                                    {occupyingFlight.cargoTons}T
+                                                  </span>
+                                                ) : (
+                                                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-white/90">
+                                                    <Users className="h-3 w-3 text-white/75" />
+                                                    PAX-{occupyingFlight.passengers}
+                                                  </span>
+                                                )}
+                                              </div>
+
+                                              {isStandLanding ? (
+                                                <span className="inline-flex items-center gap-1 rounded-md bg-[#F7CA44]/20 px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-[#F7CA44] tabular-nums">
+                                                  <PlaneLanding className="h-3 w-3" />
+                                                  {standRwyRemSec}s
+                                                </span>
+                                              ) : isStandHandling ? (
+                                                <span className="inline-flex items-center gap-1 rounded-md bg-[#169C5E]/25 px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-[#34D399] tabular-nums">
+                                                  <Clock className="h-3 w-3" />
+                                                  {standHandlingTimer}
+                                                </span>
+                                              ) : (
+                                                <span className="rounded-md bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-300">
+                                                  {language === 'bn'
+                                                    ? 'পার্কড'
+                                                    : 'Parked'}
+                                                </span>
+                                              )}
+                                            </div>
+
+                                            {isStandLanding ? (
+                                              <div className="pt-1">
+                                                <div className="relative h-7 w-full flex items-center">
+                                                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                                                    <div
+                                                      style={{
+                                                        width: `${standRwyProgress.toFixed(2)}%`,
+                                                      }}
+                                                      className="h-full rounded-full bg-[#F7CA44]"
+                                                    />
+                                                  </div>
+                                                  <span
+                                                    style={{
+                                                      left: `calc((100% - 22px) * ${(standRwyProgress / 100).toFixed(4)})`,
+                                                    }}
+                                                    className="pointer-events-none absolute top-1/2 -translate-y-1/2 inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#1C2430] ring-2 ring-[#F7CA44] text-[#F7CA44] shadow-md"
+                                                  >
+                                                    <Plane className="h-3.5 w-3.5 rotate-45 fill-current" />
+                                                  </span>
+                                                </div>
+                                              </div>
+                                            ) : isStandHandling ? (
+                                              <div className="space-y-2 pt-0.5">
+                                                {standBreakdown && (
+                                                  <div className="grid grid-cols-3 gap-1.5">
+                                                    {standBreakdown.steps.map((st) => {
+                                                      const stepDone = st.status === 'done';
+                                                      const stepActive = st.status === 'active';
+                                                      return (
+                                                        <div
+                                                          key={st.id}
+                                                          title={
+                                                            language === 'bn'
+                                                              ? st.labelBn
+                                                              : st.labelEn
+                                                          }
+                                                          className={`relative rounded-xl border px-1.5 py-2 flex flex-col items-center justify-center text-center gap-1 transition-colors ${
+                                                            stepDone
+                                                              ? 'bg-[#169C5E]/20 border-[#34D399]/50 text-[#34D399]'
+                                                              : stepActive
+                                                                ? 'bg-[#D97706]/25 border-[#F7CA44] text-[#F7CA44]'
+                                                                : 'bg-[#151C26] border-white/10 text-white/55'
+                                                          }`}
+                                                        >
+                                                          <div className="flex items-center justify-center">
+                                                            {renderHandlingStepIcon(st.id)}
+                                                          </div>
+                                                          <span className="font-mono text-[10px] font-extrabold tabular-nums leading-none">
+                                                            {stepDone
+                                                              ? formatSecondsClock(st.durationSec)
+                                                              : formatSecondsClock(st.remainingSec)}
+                                                          </span>
+                                                          {stepDone && (
+                                                            <Check className="absolute top-1 right-1 h-2.5 w-2.5 text-[#34D399]" />
+                                                          )}
+                                                        </div>
+                                                      );
+                                                    })}
+                                                  </div>
+                                                )}
+                                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                                                  <div
+                                                    style={{
+                                                      width: `${standHandlingPct.toFixed(2)}%`,
+                                                    }}
+                                                    className="h-full rounded-full bg-[#34D399]"
+                                                  />
+                                                </div>
+                                              </div>
+                                            ) : (
+                                              <button
+                                                type="button"
+                                                disabled={standDispatchBlock !== null}
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  onDispatchFlight(occupyingFlight.id);
+                                                }}
+                                                className={`w-full rounded-xl px-2 py-1.5 text-[11px] font-extrabold transition-colors ${
+                                                  standDispatchBlock === null
+                                                    ? 'bg-[#169C5E] hover:bg-[#138550] text-white'
+                                                    : 'bg-white/10 text-white/55 cursor-not-allowed'
+                                                }`}
+                                              >
+                                                {standDispatchBlock ??
+                                                  (language === 'bn'
+                                                    ? `হ্যান্ডলিং শুরু (-${formatCurrency(occupyingFlight.serviceCost)})`
+                                                    : `Start Handling (-${formatCurrency(occupyingFlight.serviceCost)})`)}
+                                              </button>
+                                            )}
+                                          </div>
+                                        )}
 
                                         {nextCat && upgradeCost !== null ? (
                                           <button
@@ -1002,13 +1196,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     {waitingTakeoffFlights.map((flt) => (
                       <div
                         key={flt.id}
-                        onClick={() => setSelectedFlightId(flt.id)}
+                        onClick={() => {
+                          if (isAnyRunwayFree) {
+                            onTakeoffFlight(flt.id);
+                          }
+                        }}
                         role="button"
                         tabIndex={0}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            setSelectedFlightId(flt.id);
+                            if (isAnyRunwayFree) {
+                              onTakeoffFlight(flt.id);
+                            }
                           }
                         }}
                         className="rounded-2xl bg-[#222B3A] border border-[#169C5E]/60 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-[#283345] transition-colors text-white"
@@ -1051,7 +1251,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           disabled={!isAnyRunwayFree}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedFlightId(flt.id);
                             onTakeoffFlight(flt.id);
                           }}
                           className={`inline-flex h-10 w-12 items-center justify-center rounded-xl shrink-0 transition-colors ${
@@ -1074,16 +1273,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       return (
                         <div
                           key={flt.id}
-                          onClick={() => setSelectedFlightId(flt.id)}
+                          onClick={() => {
+                            if (landState === null) {
+                              onLandFlight(flt.id, selectedGateId ?? undefined);
+                            }
+                          }}
                           role="button"
                           tabIndex={0}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
-                              setSelectedFlightId(flt.id);
+                              if (landState === null) {
+                                onLandFlight(flt.id, selectedGateId ?? undefined);
+                              }
                             }
                           }}
-                          className="rounded-2xl bg-[#222B3A] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-[#283345] transition-colors text-white"
+                          className={`rounded-2xl bg-[#222B3A] border px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors text-white ${
+                            landState === null
+                              ? 'border-[#F7CA44]/40 hover:bg-[#283345]'
+                              : 'border-white/10 hover:bg-[#283345]'
+                          }`}
                         >
                           <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-2 font-mono text-sm font-extrabold">
@@ -1120,7 +1329,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             disabled={landState !== null}
                             onClick={(e) => {
                               e.stopPropagation();
-                              setSelectedFlightId(flt.id);
                               onLandFlight(flt.id, selectedGateId ?? undefined);
                             }}
                             className={`inline-flex h-10 min-w-[3rem] px-2.5 items-center justify-center gap-1 rounded-xl shrink-0 transition-colors ${
@@ -1148,639 +1356,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 )}
 
-                {!hasAnyLandableOrActive && (
-                  <div className="pt-2 border-t border-[#DFCEBC] flex justify-end">
-                    <button
-                      type="button"
-                      onClick={onNextShift}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#169C5E] hover:bg-[#138550] px-3.5 py-1.5 text-xs font-bold text-white"
-                    >
-                      <span>{t.tower.collectShiftBtn}</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
               </div>
-
-              <div className="rounded-3xl bg-[#1C2430] border border-white/10 p-4 space-y-3.5 shadow-lg">
-                {/* Unlocked Gates (Category A-G + Upgrade) */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-white/85">
-                      {language === 'bn'
-                        ? `গেট ও ক্যাটাগরি (A–G) · ${gatesCount}/${def.maxGates}`
-                        : `Gates & Category (A–G) · ${gatesCount}/${def.maxGates}`}
-                    </span>
-                    {gatesCount < def.maxGates && (
-                      <button
-                        type="button"
-                        disabled={game.cash < gateExpandCost}
-                        onClick={() => onExpandGates(activeAp.id)}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-bold tabular-nums transition-colors ${
-                          game.cash >= gateExpandCost
-                            ? 'bg-[#169C5E] hover:bg-[#138550] text-white'
-                            : 'bg-white/10 text-white/40 cursor-not-allowed'
-                        }`}
-                      >
-                        +1 {t.tower.gatesLabel} (+3 {t.tower.crewLabel}) ·{' '}
-                        {formatCurrency(gateExpandCost)}
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {gates.map((gate) => {
-                      const occupyingFlight = gateOccupancyMap.get(gate.id);
-                      const nextCat = getNextGateCategory(gate.category);
-                      const upgradeCost = computeGateCategoryUpgradeCost(
-                        activeAp,
-                        gate.category
-                      );
-                      const canUpgradeGate =
-                        nextCat !== null &&
-                        upgradeCost !== null &&
-                        game.cash >= upgradeCost;
-
-                      return (
-                        <div
-                          key={gate.id}
-                          className={`rounded-xl p-2.5 border space-y-2 ${
-                            occupyingFlight
-                              ? 'bg-[#2A2618] border-[#F7CA44]/50'
-                              : 'bg-[#151C26] border-white/10'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="font-mono text-xs font-extrabold text-white">
-                              G{gate.number}
-                            </span>
-                            <span className="rounded-md bg-[#F7CA44]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#F7CA44]">
-                              Cat {gate.category}
-                            </span>
-                          </div>
-
-                          {occupyingFlight ? (
-                            <div className="font-mono text-xs font-bold text-[#34D399] truncate">
-                              {occupyingFlight.flightCode}
-                            </div>
-                          ) : nextCat && upgradeCost !== null ? (
-                            <button
-                              type="button"
-                              disabled={!canUpgradeGate}
-                              onClick={() => onUpgradeGateCategory(activeAp.id, gate.id)}
-                              className={`w-full rounded-lg px-2 py-1 text-xs font-bold tabular-nums transition-colors ${
-                                canUpgradeGate
-                                  ? 'bg-[#F7CA44] hover:bg-[#EBBF36] text-[#26201C]'
-                                  : 'bg-white/10 text-white/45 cursor-not-allowed'
-                              }`}
-                            >
-                              {gate.category}→{nextCat} · {formatCurrency(upgradeCost)}
-                            </button>
-                          ) : (
-                            <div className="text-xs font-bold text-[#34D399]">MAX G</div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Interactive Flight Stand Cards */}
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-1 border-t border-white/10">
-                  {activeQueue.map((flt, idx) => {
-                    const isDone = flt.handlingStatus === 'done';
-                    const isHandling = flt.handlingStatus === 'handling';
-                    const isSelected = selectedFlight?.id === flt.id;
-                    const countdown =
-                      isHandling && flt.handlingEndsAt
-                        ? formatHandlingCountdown(flt.handlingEndsAt, now)
-                        : null;
-
-                    return (
-                      <button
-                        key={flt.id}
-                        type="button"
-                        onClick={() => setSelectedFlightId(flt.id)}
-                        className={`rounded-2xl p-2.5 text-left transition-all border ${
-                          isSelected
-                            ? 'bg-[#283446] border-[#F7CA44] ring-1 ring-[#F7CA44]/40'
-                            : isHandling
-                              ? 'bg-[#2A2618] border-[#F7CA44]/50'
-                              : isDone
-                                ? 'bg-[#141A23] border-white/5 opacity-55'
-                                : 'bg-[#171F2B] border-white/10 hover:border-white/25'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono text-xs font-bold text-[#F7CA44]">
-                            Cat {flt.category}
-                          </span>
-                          {isDone ? (
-                            <Check className="h-4 w-4 text-[#34D399]" />
-                          ) : isHandling ? (
-                            <span className="font-mono text-xs font-bold text-[#F7CA44] tabular-nums">
-                              {countdown}
-                            </span>
-                          ) : (
-                            <Plane
-                              className={`h-4 w-4 ${
-                                flt.isOwnFleet ? 'text-[#34D399]' : 'text-[#F7CA44]'
-                              }`}
-                            />
-                          )}
-                        </div>
-                        <div className="mt-1 font-mono text-xs font-extrabold text-white truncate">
-                          {flt.flightCode}
-                        </div>
-                        <div className="font-mono text-xs font-semibold text-white/75 truncate">
-                          #{idx + 1} · {flt.aircraftCode}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Selected Flight Inspector Card */}
-              {selectedFlight && (() => {
-                const effMinutes = computeEffectiveHandlingMinutes(
-                  activeAp,
-                  selectedFlight.handlingMinutes,
-                  selectedFlight.requiredEquipment
-                );
-                const blockReason = getFlightBlockReason(selectedFlight);
-                const isHandling = selectedFlight.handlingStatus === 'handling';
-                const isDone = selectedFlight.handlingStatus === 'done';
-                const progressPct = isHandling
-                  ? getHandlingProgressPct(
-                      selectedFlight.handlingStartedAt,
-                      selectedFlight.handlingEndsAt,
-                      now
-                    )
-                  : isDone
-                    ? 100
-                    : 0;
-                const timerStr =
-                  isHandling && selectedFlight.handlingEndsAt
-                    ? formatHandlingCountdown(selectedFlight.handlingEndsAt, now)
-                    : null;
-                const breakdown = computeHandlingStepBreakdown(
-                  activeAp,
-                  selectedFlight,
-                  MS_PER_GAME_MINUTE,
-                  now
-                );
-                const classTier = getAircraftClassTierInfo(selectedFlight.category);
-                const assignedGateObj = selectedFlight.assignedGateId
-                  ? gates.find((g) => g.id === selectedFlight.assignedGateId)
-                  : null;
-
-                return (
-                  <article className="rounded-[26px] bg-gradient-to-b from-[#FAF0DE] via-[#FAF0DE] to-[#F7EEBE] p-5 text-[#26201C] shadow-xl space-y-4">
-                    <div className="flex items-center justify-between gap-3 border-b border-[#DFCEBC] pb-3">
-                      <div>
-                        <div className="font-mono text-sm sm:text-base font-extrabold text-[#26201C]">
-                          {selectedFlight.flightCode} · {selectedFlight.originIata} →{' '}
-                          {selectedFlight.destinationIata}
-                        </div>
-                        <div className="text-xs sm:text-sm font-bold text-[#5E544C]">
-                          {language === 'bn'
-                            ? selectedFlight.airlineNameBn
-                            : selectedFlight.airlineNameEn}{' '}
-                          · {selectedFlight.aircraftCode} ·{' '}
-                          {language === 'bn' ? classTier.shortBn : classTier.shortEn}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="rounded-xl bg-[#26201C] px-2.5 py-1 font-mono text-xs font-extrabold text-[#F7CA44]">
-                          Cat {selectedFlight.category}
-                        </span>
-                        <span
-                          className={`rounded-xl px-3 py-1 text-xs font-bold ${
-                            selectedFlight.isOwnFleet
-                              ? 'bg-[#DCFCE7] text-[#166534]'
-                              : 'bg-[#EFE0CF] text-[#4A423C]'
-                          }`}
-                        >
-                          {selectedFlight.isOwnFleet
-                            ? t.tower.ownPlaneTag
-                            : t.tower.visitingTag}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3.5">
-                      <AircraftSilhouetteBadge
-                        role={selectedFlight.role}
-                        code={selectedFlight.aircraftCode}
-                        className="h-20 w-20 sm:h-24 sm:w-24 shrink-0"
-                      />
-
-                      <div className="flex-1 min-w-0 space-y-2">
-                        <div className="font-display text-lg font-extrabold leading-snug">
-                          {language === 'bn'
-                            ? selectedFlight.aircraftNameBn
-                            : selectedFlight.aircraftNameEn}
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-1.5 text-xs">
-                          <div className="rounded-xl bg-[#EFE0CF]/90 p-2">
-                            <div className="text-[11px] font-bold text-[#5E544C] truncate">
-                              {t.tower.handlingTime}
-                            </div>
-                            <div className="font-mono text-xs sm:text-sm font-extrabold tabular-nums whitespace-nowrap">
-                              {formatSecondsClock(breakdown.totalGameSec)}
-                            </div>
-                          </div>
-                          <div className="rounded-xl bg-[#EFE0CF]/90 p-2">
-                            <div className="text-[11px] font-bold text-[#5E544C] truncate">
-                              {t.tower.crewNeed}
-                            </div>
-                            <div
-                              className={`font-mono text-xs sm:text-sm font-extrabold tabular-nums whitespace-nowrap ${
-                                freeCrew >= selectedFlight.requiredCrew ||
-                                isHandling ||
-                                isDone
-                                  ? 'text-[#26201C]'
-                                  : 'text-[#DC2626]'
-                              }`}
-                            >
-                              {selectedFlight.requiredCrew}
-                            </div>
-                          </div>
-                          <div className="rounded-xl bg-[#EFE0CF]/90 p-2">
-                            <div className="text-[11px] font-bold text-[#5E544C] truncate">
-                              {t.tower.netEarn}
-                            </div>
-                            <div className="font-mono text-xs sm:text-sm font-extrabold text-[#169C5E] tabular-nums whitespace-nowrap">
-                              +{formatCurrency(selectedFlight.netIncome)}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-[#5E544C]">
-                          {assignedGateObj && (
-                            <span className="font-mono text-[#26201C]">
-                              {language === 'bn'
-                                ? `স্ট্যান্ড G${assignedGateObj.number}`
-                                : `Stand G${assignedGateObj.number}`}
-                            </span>
-                          )}
-                          {selectedFlight.passengers > 0 && (
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <Users className="h-3.5 w-3.5" />
-                              {selectedFlight.passengers} {t.tower.passengers}
-                            </span>
-                          )}
-                          <span className="inline-flex items-center gap-1 tabular-nums">
-                            <Package className="h-3.5 w-3.5" />
-                            {selectedFlight.cargoTons} {t.tower.tons}
-                          </span>
-                          <span className="font-mono tabular-nums text-[#DC2626]">
-                            -{formatCurrency(selectedFlight.serviceCost)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 6-Step Handling Breakdown Panel (Class-Based Timers) */}
-                    <div className="rounded-2xl bg-[#151C26] border border-[#2A3444] p-3.5 text-white space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs font-bold text-white/90">
-                          {language === 'bn' ? 'হ্যান্ডলিং ধাপ' : 'Handling'}
-                          <span className="text-white/55 font-semibold">
-                            {' · '}
-                            {language === 'bn' ? classTier.labelBn : classTier.labelEn}
-                          </span>
-                        </div>
-                        <div className="font-mono text-xs font-extrabold tabular-nums text-[#FBBF24]">
-                          {isHandling && timerStr
-                            ? `${timerStr} / ${formatSecondsClock(breakdown.totalGameSec)}`
-                            : isDone
-                              ? `00:00 / ${formatSecondsClock(breakdown.totalGameSec)}`
-                              : formatSecondsClock(breakdown.totalGameSec)}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                        {breakdown.steps.map((step) => {
-                          const stepDone = step.status === 'done';
-                          const stepActive = step.status === 'active';
-                          return (
-                            <div
-                              key={step.id}
-                              className="flex flex-col items-center text-center gap-1.5"
-                            >
-                              <span
-                                className={`rounded-md px-1.5 py-0.5 font-mono text-xs font-extrabold tabular-nums ${
-                                  stepDone
-                                    ? 'bg-[#169C5E]/25 text-[#34D399]'
-                                    : stepActive
-                                      ? 'bg-[#D97706] text-white'
-                                      : 'bg-[#1E2735] text-white/85'
-                                }`}
-                              >
-                                {stepDone
-                                  ? formatSecondsClock(step.durationSec)
-                                  : formatSecondsClock(step.remainingSec)}
-                              </span>
-
-                              <div
-                                className={`relative flex h-11 w-full items-center justify-center rounded-xl border transition-colors ${
-                                  stepDone
-                                    ? 'bg-[#D97706]/20 border-[#F59E0B] text-[#FBBF24]'
-                                    : stepActive
-                                      ? 'bg-[#D97706]/30 border-[#FBBF24] text-[#FBBF24] ring-1 ring-[#FBBF24]/50'
-                                      : 'bg-[#1E2735] border-white/10 text-white/80'
-                                }`}
-                              >
-                                {renderHandlingStepIcon(step.id)}
-                                {stepDone && (
-                                  <Check className="absolute top-1 right-1 h-3 w-3 text-[#34D399]" />
-                                )}
-                              </div>
-
-                              <span className="text-[11px] font-bold text-white/85 truncate w-full">
-                                {language === 'bn' ? step.labelBn : step.labelEn}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {(isHandling || isDone) && (
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-                          <div
-                            className={`h-full rounded-full transition-all duration-150 ${
-                              isDone ? 'bg-[#34D399]' : 'bg-[#F59E0B]'
-                            }`}
-                            style={{ width: `${progressPct}%` }}
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="pt-0.5">
-                      {isDone ? (
-                        <div className="w-full inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-[#DCFCE7] text-sm font-bold text-[#166534]">
-                          <CheckCircle2 className="h-4 w-4" />
-                          {t.tower.servicedDone}
-                        </div>
-                      ) : selectedFlight.handlingStatus === 'runway_landing' ||
-                        selectedFlight.handlingStatus === 'runway_takeoff' ? (
-                        <div className="w-full inline-flex min-h-[46px] items-center justify-between rounded-2xl bg-[#222B3A] px-4 py-2 text-sm font-bold text-white">
-                          <span className="inline-flex items-center gap-2 text-[#F7CA44]">
-                            <Plane className="h-4 w-4 rotate-45" />
-                            {selectedFlight.handlingStatus === 'runway_landing'
-                              ? language === 'bn'
-                                ? 'রানওয়ে দিয়ে স্ট্যান্ডে আসছে...'
-                                : 'Landing on runway...'
-                              : language === 'bn'
-                                ? 'রানওয়ে দিয়ে টেক অফ করছে...'
-                                : 'Taking off on runway...'}
-                          </span>
-                          <span className="font-mono text-sm font-extrabold tabular-nums text-[#34D399]">
-                            {selectedFlight.runwayEndsAt
-                              ? `${Math.max(
-                                  0,
-                                  Math.ceil((selectedFlight.runwayEndsAt - now) / 1000)
-                                )}s`
-                              : ''}
-                          </span>
-                        </div>
-                      ) : selectedFlight.handlingStatus === 'waiting_takeoff' ? (
-                        <button
-                          type="button"
-                          disabled={!isAnyRunwayFree}
-                          onClick={() => onTakeoffFlight(selectedFlight.id)}
-                          className={`w-full inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition-colors ${
-                            isAnyRunwayFree
-                              ? 'bg-[#169C5E] hover:bg-[#138550] text-white'
-                              : 'bg-[#E5D5C3] text-[#807368] cursor-not-allowed'
-                          }`}
-                        >
-                          <PlaneTakeoff className="h-4 w-4" />
-                          <span>
-                            {!isAnyRunwayFree
-                              ? language === 'bn'
-                                ? 'রানওয়ে ব্যস্ত'
-                                : 'Runway Busy'
-                              : language === 'bn'
-                                ? `টেক অফ করান (+${formatCurrency(selectedFlight.grossPayout)})`
-                                : `Clear Takeoff (+${formatCurrency(selectedFlight.grossPayout)})`}
-                          </span>
-                        </button>
-                      ) : selectedFlight.handlingStatus === 'waiting_landing' ? (
-                        <button
-                          type="button"
-                          disabled={blockReason !== null}
-                          onClick={() =>
-                            onLandFlight(selectedFlight.id, selectedGateId ?? undefined)
-                          }
-                          className={`w-full inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition-colors ${
-                            blockReason === null
-                              ? 'bg-[#26201C] hover:bg-[#3A312B] text-white'
-                              : 'bg-[#E5D5C3] text-[#807368] cursor-not-allowed'
-                          }`}
-                        >
-                          <PlaneLanding className="h-4 w-4" />
-                          <span>
-                            {blockReason
-                              ? blockReason
-                              : language === 'bn'
-                                ? 'রানওয়েতে ল্যান্ডিং করান'
-                                : 'Land on Runway'}
-                          </span>
-                        </button>
-                      ) : isHandling ? (
-                        <div className="w-full inline-flex min-h-[46px] items-center justify-between rounded-2xl bg-[#26201C] px-4 py-2 text-sm font-bold text-white">
-                          <span className="inline-flex items-center gap-2 text-[#F7CA44]">
-                            <Clock className="h-4 w-4 animate-spin" />
-                            {t.tower.handlingActive}
-                          </span>
-                          <span className="font-mono text-base font-extrabold tabular-nums text-[#34D399]">
-                            {timerStr}
-                          </span>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={blockReason !== null}
-                          onClick={() => onDispatchFlight(selectedFlight.id)}
-                          className={`w-full inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition-colors ${
-                            blockReason === null
-                              ? 'bg-[#26201C] hover:bg-[#3A312B] text-white'
-                              : 'bg-[#E5D5C3] text-[#807368] cursor-not-allowed'
-                          }`}
-                        >
-                          <PlaneLanding className="h-4 w-4" />
-                          <span>
-                            {blockReason
-                              ? blockReason
-                              : `${t.tower.dispatchBtn} · ${effMinutes} ${t.tower.minutesShort} (-${formatCurrency(selectedFlight.serviceCost)})`}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                );
-              })()}
-            </div>
-
-            {/* Right Column: Live Flight Queue */}
-            <div className="lg:col-span-5 space-y-2.5">
-              {activeQueue.map((flight) => {
-                const isDone = flight.handlingStatus === 'done';
-                const isHandling = flight.handlingStatus === 'handling';
-                const isSelected = selectedFlight?.id === flight.id;
-                const blockReason = getFlightBlockReason(flight);
-                const effMinutes = computeEffectiveHandlingMinutes(
-                  activeAp,
-                  flight.handlingMinutes,
-                  flight.requiredEquipment
-                );
-                const timerStr =
-                  isHandling && flight.handlingEndsAt
-                    ? formatHandlingCountdown(flight.handlingEndsAt, now)
-                    : null;
-
-                return (
-                  <div
-                    key={flight.id}
-                    onClick={() => setSelectedFlightId(flight.id)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedFlightId(flight.id);
-                      }
-                    }}
-                    className={`rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2.5 border cursor-pointer transition-all ${
-                      isSelected
-                        ? 'bg-[#263142] border-[#F7CA44]'
-                        : isHandling
-                          ? 'bg-[#2A2618] border-[#F7CA44]/40'
-                          : isDone
-                            ? 'bg-[#18202B]/70 border-white/5 opacity-60'
-                            : 'bg-[#1D2634] border-white/10 hover:border-white/25'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`h-2.5 w-2.5 rounded-full shrink-0 ${
-                            isDone
-                              ? 'bg-[#34D399]'
-                              : isHandling
-                                ? 'bg-[#F7CA44] animate-pulse'
-                                : flight.isOwnFleet
-                                  ? 'bg-sky-400'
-                                  : 'bg-white/60'
-                          }`}
-                        />
-                        <span className="font-mono text-xs sm:text-sm font-extrabold text-white">
-                          {flight.flightCode}
-                        </span>
-                        <span className="rounded-md bg-[#F7CA44]/20 px-1.5 py-0.5 font-mono text-xs font-extrabold text-[#F7CA44]">
-                          Cat {flight.category}
-                        </span>
-                        <span className="font-mono text-xs font-semibold text-white/75">
-                          {flight.aircraftCode}
-                        </span>
-                        <span className="font-mono text-xs font-bold text-sky-300">
-                          {flight.originIata}
-                        </span>
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-4 text-xs font-bold text-white/80">
-                        <span>
-                          {flight.requiredCrew} {t.tower.crewLabel}
-                        </span>
-                        <span>·</span>
-                        <span>
-                          {effMinutes} {t.tower.minutesShort}
-                        </span>
-                        {flight.requiredEquipment.map((eqId) => {
-                          const hasIt = availableEq.has(eqId);
-                          const eqDef = getGroundEquipmentDef(eqId);
-                          return (
-                            <span
-                              key={eqId}
-                              className={`rounded-md px-2 py-0.5 text-xs font-bold ${
-                                hasIt
-                                  ? 'bg-[#169C5E]/25 text-[#34D399]'
-                                  : 'bg-white/10 text-white/75'
-                              }`}
-                            >
-                              {language === 'bn' ? eqDef.shortBn : eqDef.shortEn}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono text-xs sm:text-sm font-extrabold text-[#34D399] tabular-nums">
-                        +{formatCurrency(flight.netIncome)}
-                      </span>
-                      {isDone ? (
-                        <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#169C5E]/20 text-[#34D399]">
-                          <Check className="h-4 w-4" />
-                        </span>
-                      ) : flight.handlingStatus === 'waiting_takeoff' ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onTakeoffFlight(flight.id);
-                          }}
-                          className="min-h-[36px] rounded-xl bg-[#169C5E] hover:bg-[#138550] px-3 py-1.5 text-xs font-bold text-white transition-colors"
-                        >
-                          {language === 'bn' ? 'টেক অফ' : 'Takeoff'}
-                        </button>
-                      ) : flight.handlingStatus === 'waiting_landing' ? (
-                        <button
-                          type="button"
-                          disabled={blockReason !== null}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onLandFlight(flight.id);
-                          }}
-                          className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
-                            blockReason === null
-                              ? 'bg-[#38BDF8] hover:bg-[#0EA5E9] text-[#0F172A]'
-                              : 'bg-white/10 text-white/45 cursor-not-allowed'
-                          }`}
-                        >
-                          {blockReason ?? (language === 'bn' ? 'ল্যান্ডিং' : 'Land')}
-                        </button>
-                      ) : isHandling ? (
-                        <span className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F7CA44]/20 px-2.5 py-1 font-mono text-xs font-bold text-[#F7CA44] tabular-nums">
-                          <Clock className="h-3.5 w-3.5 animate-spin" />
-                          {timerStr}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={blockReason !== null}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDispatchFlight(flight.id);
-                          }}
-                          className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
-                            blockReason === null
-                              ? 'bg-[#F7CA44] hover:bg-[#EBBF36] text-[#26201C]'
-                              : 'bg-white/10 text-white/45 cursor-not-allowed'
-                          }`}
-                        >
-                          {blockReason ?? t.tower.dispatchBtn}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
           </div>
         )}
       </section>

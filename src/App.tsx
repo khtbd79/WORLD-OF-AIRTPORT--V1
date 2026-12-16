@@ -141,6 +141,16 @@ export function App() {
       if (!result) return;
       gameRef.current = result.state;
       setGame(result.state);
+      if (result.autoStartedFlights.length > 0) {
+        sound.click();
+        const codes = result.autoStartedFlights.map((f) => f.aircraftCode).join(', ');
+        showToast(
+          lang === 'bn'
+            ? `${codes} স্ট্যান্ডে পার্ক হয়ে হ্যান্ডলিং শুরু হয়েছে!`
+            : `${codes} parked at stand — handling started!`,
+          'success'
+        );
+      }
       if (result.landedFlights.length > 0) {
         sound.click();
         const codes = result.landedFlights.map((f) => f.aircraftCode).join(', ');

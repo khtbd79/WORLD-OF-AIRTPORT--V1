@@ -43,8 +43,8 @@ import {
 } from './finance';
 import { seededRand, uid } from './prng';
 
-export const MS_PER_GAME_MINUTE = 4000;
-export const RUNWAY_TRAVERSAL_MS = 8500;
+export const MS_PER_GAME_MINUTE = 60000;
+export const RUNWAY_TRAVERSAL_MS = 12000;
 
 export interface EngineResult {
   state: GameState;
@@ -555,11 +555,7 @@ export function startFlightHandling(
 
   const gates = getAirportGates(activeAp);
   const preAssignedGate = flight.assignedGateId
-    ? gates.find(
-        (g) =>
-          g.id === flight.assignedGateId &&
-          categoryIndex(g.category) >= categoryIndex(flight.category)
-      ) ?? null
+    ? gates.find((g) => g.id === flight.assignedGateId) ?? null
     : null;
 
   let gate = preAssignedGate;
@@ -668,11 +664,14 @@ export function tickFlightHandling(
   state: GameState;
   completedFlights: IncomingFlightCard[];
   landedFlights: IncomingFlightCard[];
+  autoStartedFlights: IncomingFlightCard[];
   departedFlights: IncomingFlightCard[];
 } | null {
   const completedFlights: IncomingFlightCard[] = [];
   const landedFlights: IncomingFlightCard[] = [];
+  const autoStartedFlights: IncomingFlightCard[] = [];
   const departedFlights: IncomingFlightCard[] = [];
+  const newlyLandedRefs: Array<{ apId: string; flightId: string }> = [];
   let changed = false;
 
   const nextQueuesByAirport: Record<string, IncomingFlightCard[]> = {
@@ -705,7 +704,7 @@ export function tickFlightHandling(
       ) {
         changed = true;
         queueChanged = true;
-        landedFlights.push(flt);
+        newlyLandedRefs.push({ apId, flightId: flt.id });
         return {
           ...flt,
           handlingStatus: 'queued' as const,
@@ -801,6 +800,71 @@ export function tickFlightHandling(
     nextDailyFreeCrewResetAt = 0;
   }
 
+  // Automatically begin ground handling on newly landed flights when gate, crew, and cash allow
+  for (const { apId, flightId } of newlyLandedRefs) {
+    const ap = nextAirports.find((a) => a.id === apId);
+    const queue = nextQueuesByAirport[apId] ?? [];
+    const flt = queue.find((f) => f.id === flightId);
+    if (!ap || !flt) continue;
+
+    const gates = getAirportGates(ap);
+    const gate = flt.assignedGateId
+      ? gates.find((g) => g.id === flt.assignedGateId) ?? null
+      : null;
+    const { freeCrew } = getAirportHandlingStats(ap, queue);
+    const hasDailyFree =
+      !nextDailyFreeCrewFlightId && nextDailyFreeCrewCount > 0;
+
+    let usesDailyFreeCrew = false;
+    let hasEnoughCrew = freeCrew >= flt.requiredCrew;
+    if (!hasEnoughCrew && hasDailyFree && freeCrew + nextDailyFreeCrewCount >= flt.requiredCrew) {
+      usesDailyFreeCrew = true;
+      hasEnoughCrew = true;
+    }
+
+    if (gate && hasEnoughCrew && nextCash >= flt.serviceCost) {
+      const effectiveMinutes = computeEffectiveHandlingMinutes(
+        ap,
+        flt.handlingMinutes,
+        flt.requiredEquipment
+      );
+      const durationMs = Math.round(effectiveMinutes * MS_PER_GAME_MINUTE);
+      nextCash = Math.round(nextCash - flt.serviceCost);
+      if (usesDailyFreeCrew) {
+        nextDailyFreeCrewCount = 0;
+        nextDailyFreeCrewFlightId = flt.id;
+        nextDailyFreeCrewResetAt = 0;
+      }
+
+      const startedFlight: IncomingFlightCard = {
+        ...flt,
+        handlingStatus: 'handling' as const,
+        assignedGateId: gate.id,
+        usesDailyFreeCrew,
+        handlingStartedAt: now,
+        handlingEndsAt: now + durationMs,
+      };
+
+      nextQueuesByAirport[apId] = queue.map((item) =>
+        item.id === flt.id ? startedFlight : item
+      );
+
+      const tx: TransactionRecord = {
+        id: uid('tx'),
+        shift: state.currentShift,
+        category: 'Ground Dispatch',
+        descriptionBn: `${flt.flightCode} · গেট ${gate.number} (Cat ${gate.category})`,
+        descriptionEn: `${flt.flightCode} · Gate ${gate.number} (Cat ${gate.category})`,
+        amount: -Math.round(flt.serviceCost),
+        balanceAfter: nextCash,
+      };
+      nextTransactions = [tx, ...nextTransactions].slice(0, 120);
+      autoStartedFlights.push(startedFlight);
+    } else {
+      landedFlights.push(flt);
+    }
+  }
+
   if (!changed) return null;
 
   return {
@@ -821,6 +885,7 @@ export function tickFlightHandling(
     },
     completedFlights,
     landedFlights,
+    autoStartedFlights,
     departedFlights,
   };
 }

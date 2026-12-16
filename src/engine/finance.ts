@@ -69,15 +69,11 @@ export function findFreeCompatibleGate(
   preferredGateId?: string
 ): { gate: AirportGate | null; hasAnyCompatible: boolean } {
   const gates = getAirportGates(airport);
-  const reqIdx = categoryIndex(requiredCategory);
-  const compatible = gates
-    .filter((g) => categoryIndex(g.category) >= reqIdx)
-    .sort((a, b) => categoryIndex(a.category) - categoryIndex(b.category));
-
-  if (compatible.length === 0) {
+  if (gates.length === 0) {
     return { gate: null, hasAnyCompatible: false };
   }
 
+  const reqIdx = categoryIndex(requiredCategory);
   const busyGateIds = new Set(
     queue
       .filter(
@@ -91,7 +87,7 @@ export function findFreeCompatibleGate(
   );
 
   if (preferredGateId) {
-    const preferred = compatible.find(
+    const preferred = gates.find(
       (g) => g.id === preferredGateId && !busyGateIds.has(g.id)
     );
     if (preferred) {
@@ -99,8 +95,16 @@ export function findFreeCompatibleGate(
     }
   }
 
-  const freeGate = compatible.find((g) => !busyGateIds.has(g.id)) ?? null;
-  return { gate: freeGate, hasAnyCompatible: true };
+  const compatibleFree = gates
+    .filter((g) => categoryIndex(g.category) >= reqIdx && !busyGateIds.has(g.id))
+    .sort((a, b) => categoryIndex(a.category) - categoryIndex(b.category))[0];
+
+  if (compatibleFree) {
+    return { gate: compatibleFree, hasAnyCompatible: true };
+  }
+
+  const anyFree = gates.find((g) => !busyGateIds.has(g.id)) ?? null;
+  return { gate: anyFree, hasAnyCompatible: true };
 }
 
 export function getDailyFreeCrewStatus(

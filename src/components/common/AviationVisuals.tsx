@@ -257,12 +257,15 @@ export const RunwayStripVisual: React.FC<{
   const clampedProgress = activeFlight
     ? Math.max(0, Math.min(1, activeFlight.progress))
     : 0;
+  const isTakeoff = activeFlight?.direction === 'takeoff';
   const easedProgress = activeFlight
-    ? activeFlight.direction === 'landing'
-      ? 1 - Math.pow(1 - clampedProgress, 1.25)
-      : Math.pow(clampedProgress, 1.35)
+    ? isTakeoff
+      ? Math.pow(clampedProgress, 1.35)
+      : 1 - Math.pow(1 - clampedProgress, 1.25)
     : 0;
-  const planeLeftPct = 7 + easedProgress * 86;
+  const planeLeftPct = isTakeoff
+    ? 90 - easedProgress * 80
+    : 10 + easedProgress * 80;
 
   return (
     <button
@@ -303,7 +306,9 @@ export const RunwayStripVisual: React.FC<{
       {activeFlight && (
         <div
           style={{ left: `${planeLeftPct}%` }}
-          className="pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center gap-1"
+          className={`pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center gap-1 ${
+            isTakeoff ? 'flex-row-reverse' : ''
+          }`}
         >
           <span
             className={`inline-flex h-7 w-7 items-center justify-center rounded-full shadow-md ring-2 ring-[#1D2634] ${
@@ -312,7 +317,11 @@ export const RunwayStripVisual: React.FC<{
                 : 'bg-[#34D399] text-[#1D2634]'
             }`}
           >
-            <Plane className="h-4 w-4 rotate-45 fill-current" />
+            <Plane
+              className={`h-4 w-4 fill-current ${
+                isTakeoff ? '-rotate-[135deg]' : 'rotate-45'
+              }`}
+            />
           </span>
           <span className="rounded bg-[#1D2634]/90 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-white shadow">
             {activeFlight.aircraftCode}
