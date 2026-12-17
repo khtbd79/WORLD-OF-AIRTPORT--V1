@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
+import { scrollPageToTop } from './utils/scroll';
 import { AirportsView } from './components/game/AirportsView';
 import { DashboardView } from './components/game/DashboardView';
 import { FacilitiesView } from './components/game/FacilitiesView';
@@ -141,6 +142,10 @@ export function App() {
     document.title = t.pageTitle;
     document.documentElement.lang = lang;
   }, [t.pageTitle, lang]);
+
+  useLayoutEffect(() => {
+    scrollPageToTop();
+  }, [screen, activeTab]);
 
   useEffect(() => {
     try {
@@ -584,6 +589,7 @@ export function App() {
         onSelectTab={(tab) => {
           sound.click();
           setActiveTab(tab);
+          scrollPageToTop();
         }}
         onOpenSettings={() => {
           sound.click();
@@ -607,7 +613,10 @@ export function App() {
             onUpgradeAirportStar={handleUpgradeAirportStar}
             onExpandGates={handleExpandGates}
             onUpgradeGateCategory={handleUpgradeGateCategory}
-            onNavigate={setActiveTab}
+            onNavigate={(tab) => {
+              setActiveTab(tab);
+              scrollPageToTop();
+            }}
           />
         )}
 

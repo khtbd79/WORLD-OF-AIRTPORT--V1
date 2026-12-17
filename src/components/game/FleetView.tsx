@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { ArrowUpCircle, Plane, ShoppingBag, Trash2 } from 'lucide-react';
 import { getWorldAirportDef } from '../../data/airports';
+import { scrollPageToTop } from '../../utils/scroll';
 import { AIRCRAFT_CATALOG, getAircraftModel } from '../../data/fleet';
 import { getT } from '../../data/i18n';
 import {
@@ -48,6 +49,15 @@ export const FleetView: React.FC<FleetViewProps> = ({
   );
   const [selectedTargets, setSelectedTargets] = useState<Record<string, string>>({});
 
+  useLayoutEffect(() => {
+    scrollPageToTop();
+  }, [tab]);
+
+  const handleSelectSubTab = (nextTab: 'owned' | 'buy') => {
+    setTab(nextTab);
+    scrollPageToTop();
+  };
+
   const t = getT(language);
   const totalGates = game.airports.reduce((sum, a) => sum + getAirportGatesCount(a), 0);
   const hasFreeGate = game.aircraft.length < totalGates;
@@ -69,7 +79,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
         <div className="flex w-full items-center justify-center rounded-2xl bg-[#252A36] p-1.5 gap-1.5">
           <button
             type="button"
-            onClick={() => setTab('owned')}
+            onClick={() => handleSelectSubTab('owned')}
             className={`flex-1 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
               tab === 'owned'
                 ? 'bg-[#F7CA44] text-[#26201C]'
@@ -83,7 +93,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setTab('buy')}
+            onClick={() => handleSelectSubTab('buy')}
             className={`flex-1 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
               tab === 'buy'
                 ? 'bg-[#F7CA44] text-[#26201C]'
@@ -102,7 +112,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
             <p className="text-base font-medium text-[#5E544C]">{t.fleet.noPlanes}</p>
             <button
               type="button"
-              onClick={() => setTab('buy')}
+              onClick={() => handleSelectSubTab('buy')}
               className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#F7CA44] hover:bg-[#EBBF36] px-5 py-2.5 text-sm font-bold text-[#26201C]"
             >
               <ShoppingBag className="h-4 w-4" />
