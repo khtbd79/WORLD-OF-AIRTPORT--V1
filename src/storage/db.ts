@@ -286,3 +286,24 @@ export async function exportOfflineBatLauncher(): Promise<void> {
     'WorldOfAirports-Offline.bat'
   );
 }
+
+export async function downloadWebIntoAppZip(): Promise<void> {
+  const filename = 'WorldOfAirports-WebIntoApp.zip';
+  try {
+    const resp = await fetch(`./${filename}?t=${Date.now()}`, { cache: 'no-store' });
+    if (resp.ok) {
+      const blob = await resp.blob();
+      triggerBlobDownload(blob, filename);
+      return;
+    }
+  } catch {
+    // Fallback to direct anchor download below
+  }
+  const a = document.createElement('a');
+  a.href = `./${filename}`;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}

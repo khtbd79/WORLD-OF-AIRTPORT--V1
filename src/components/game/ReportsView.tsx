@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { getT } from '../../data/i18n';
 import { computeAirportEconomics } from '../../engine/finance';
 import { formatBalance, formatCompactCurrency, formatCurrency } from '../../engine/prng';
+import { downloadWebIntoAppZip } from '../../storage/db';
 import { GameState, LanguageCode } from '../../types/game';
 import { FinancialChart } from '../charts/FinancialChart';
 
@@ -13,6 +14,17 @@ interface ReportsViewProps {
 export const ReportsView: React.FC<ReportsViewProps> = ({ game, language }) => {
   const t = getT(language);
   const econ = computeAirportEconomics(game);
+  const downloadingRef = useRef(false);
+
+  const handleDownloadAppZip = async () => {
+    if (downloadingRef.current) return;
+    downloadingRef.current = true;
+    try {
+      await downloadWebIntoAppZip();
+    } finally {
+      downloadingRef.current = false;
+    }
+  };
 
   const labels = game.shiftHistory.map((h) => h.label);
   const cashSeries = game.shiftHistory.map((h) => h.cash);
@@ -116,6 +128,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ game, language }) => {
           />
         </section>
       </div>
+
+      {/* App ZIP Card */}
+      <button
+        type="button"
+        onClick={handleDownloadAppZip}
+        className="w-full rounded-3xl bg-[#169C5E] hover:bg-[#138A52] active:scale-[0.99] transition-all p-5 text-white border border-[#34D399]/30 shadow-lg flex items-center justify-center text-center cursor-pointer"
+      >
+        <span className="font-display text-lg font-extrabold tracking-wide">
+          APP ZIP
+        </span>
+      </button>
     </div>
   );
 };

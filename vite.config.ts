@@ -216,7 +216,7 @@ function buildWebIntoAppZip(distDir: string, publicDir: string) {
   }
 
   const zipBuf = buildZipBuffer(entries);
-  fs.writeFileSync(path.join(distDir, 'CASHFLOW-WebIntoApp.zip'), zipBuf);
+  fs.writeFileSync(path.join(distDir, 'WorldOfAirports-WebIntoApp.zip'), zipBuf);
 }
 
 function getLatestMtimeMs(targetPath: string): number {
@@ -291,7 +291,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,woff,woff2}'],
-          globIgnores: ['**/CASHFLOW-Offline.html'],
+          globIgnores: ['**/CASHFLOW-Offline.html', '**/*.zip'],
           maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
         },
         devOptions: {
@@ -311,7 +311,7 @@ export default defineConfig(() => {
             const ensureFreshOfflineBundles = async () => {
               const distDir = path.resolve(__dirname, 'dist');
               const offlineHtmlPath = path.join(distDir, 'CASHFLOW-Offline.html');
-              const webIntoAppZipPath = path.join(distDir, 'CASHFLOW-WebIntoApp.zip');
+              const webIntoAppZipPath = path.join(distDir, 'WorldOfAirports-WebIntoApp.zip');
               const latestSrcMtime = getLatestProjectSourceMtimeMs(__dirname);
               const htmlMtime = fs.existsSync(offlineHtmlPath)
                 ? fs.statSync(offlineHtmlPath).mtimeMs
@@ -354,14 +354,18 @@ export default defineConfig(() => {
               }
             });
 
-            server.middlewares.use('/CASHFLOW-WebIntoApp.zip', async (_req, res, next) => {
+            const serveZip = async (
+              _req: import('http').IncomingMessage,
+              res: import('http').ServerResponse,
+              next: (err?: unknown) => void
+            ) => {
               try {
                 const {webIntoAppZipPath} = await ensureFreshOfflineBundles();
                 if (fs.existsSync(webIntoAppZipPath)) {
                   res.setHeader('Content-Type', 'application/zip');
                   res.setHeader(
                     'Content-Disposition',
-                    'attachment; filename="CASHFLOW-WebIntoApp.zip"'
+                    'attachment; filename="WorldOfAirports-WebIntoApp.zip"'
                   );
                   res.setHeader('Cache-Control', 'no-store');
                   res.end(fs.readFileSync(webIntoAppZipPath));
@@ -371,7 +375,10 @@ export default defineConfig(() => {
               } catch (err) {
                 next(err);
               }
-            });
+            };
+
+            server.middlewares.use('/WorldOfAirports-WebIntoApp.zip', serveZip);
+            server.middlewares.use('/CASHFLOW-WebIntoApp.zip', serveZip);
           },
           async closeBundle(error?: Error): Promise<void> {
             if (error || !isBuild) {

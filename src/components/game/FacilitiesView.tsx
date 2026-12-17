@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ChevronDown, Star } from 'lucide-react';
-import cargoHubImg from '../../assets/images/facility_cargo_hub_1797510614081.jpg';
-import checkinHallImg from '../../assets/images/facility_checkin_hall_1797510610587.jpg';
-import dutyFreeLoungeImg from '../../assets/images/facility_duty_free_lounge_1797510614065.jpg';
-import mroHangarImg from '../../assets/images/facility_mro_hangar_1797510613671.jpg';
-import retailConcourseImg from '../../assets/images/facility_retail_concourse_1797510613727.jpg';
-import transitHotelImg from '../../assets/images/facility_transit_hotel_1797510614192.jpg';
+import cargoHubImg from '../../assets/images/opt_facility_cargo_hub.webp';
+import checkinHallImg from '../../assets/images/opt_facility_checkin_hall.webp';
+import dutyFreeLoungeImg from '../../assets/images/opt_facility_duty_free_lounge.webp';
+import mroHangarImg from '../../assets/images/opt_facility_mro_hangar.webp';
+import retailConcourseImg from '../../assets/images/opt_facility_retail_concourse.webp';
+import transitHotelImg from '../../assets/images/opt_facility_transit_hotel.webp';
 import { AIRPORT_FACILITIES, getWorldAirportDef } from '../../data/airports';
 import { getT } from '../../data/i18n';
 import { formatCurrency } from '../../engine/prng';
