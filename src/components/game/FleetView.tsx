@@ -114,25 +114,28 @@ export const FleetView: React.FC<FleetViewProps> = ({
                   key={plane.id}
                   className="rounded-[28px] bg-gradient-to-b from-[#FDF2E2] to-[#F7EEBE] p-5 text-[#26201C] shadow-lg space-y-4"
                 >
-                  <div className="flex items-start gap-4">
+                  <div className="border-b border-[#DFCEBC]/80 pb-2 text-center">
+                    <h3 className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#1E2736] leading-tight">
+                      {model.nameEn}
+                    </h3>
+                  </div>
+
+                  <div className="flex items-center gap-4">
                     <AircraftSilhouetteBadge
                       role={model.role}
                       code={model.code}
                       className="h-20 w-28 shrink-0"
                     />
-                    <div className="flex-1 min-w-0">
+                    <div className="flex-1 min-w-0 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-xs font-bold text-[#665B53]">
                           {plane.registration} · {model.code} · Cat {model.category}
                         </span>
-                        <span className="rounded-lg bg-[#EFE0CF] px-2 py-0.5 font-mono text-xs font-bold">
+                        <span className="rounded-lg bg-[#EFE0CF] px-2 py-0.5 font-mono text-xs font-bold shrink-0">
                           {t.fleet.level} {plane.upgradeLevel}/3
                         </span>
                       </div>
-                      <h3 className="mt-0.5 font-display text-xl font-bold leading-snug">
-                        {language === 'bn' ? model.nameBn : model.nameEn}
-                      </h3>
-                      <div className="mt-1 text-xs text-[#665B53] font-mono tabular-nums">
+                      <div className="text-xs text-[#665B53] font-mono font-semibold tabular-nums">
                         {t.airports.flightsHandled}: {plane.totalFlightsCompleted}
                       </div>
                     </div>
@@ -185,39 +188,43 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DFCEBC] pt-3">
+                  <div className="grid grid-cols-2 gap-2.5 border-t border-[#DFCEBC] pt-3">
                     {plane.upgradeLevel < 3 ? (
                       <button
                         type="button"
                         disabled={game.cash < upgradeCost}
                         onClick={() => onUpgradeAircraft(plane.id)}
-                        className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
+                        className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl px-2.5 py-2.5 text-center transition-colors ${
                           game.cash >= upgradeCost
-                            ? 'bg-[#26201C] hover:bg-[#3A312B] text-white'
+                            ? 'bg-[#26201C] hover:bg-[#3A312B] text-white shadow-sm'
                             : 'bg-[#E5D5C3] text-[#807368] cursor-not-allowed'
                         }`}
                       >
-                        <ArrowUpCircle className="h-4 w-4" />
-                        <span>{t.fleet.upgradePlane}</span>
-                        <span className="font-mono tabular-nums">
-                          ({formatCurrency(upgradeCost)})
+                        <span className="inline-flex items-center gap-1 text-xs font-bold leading-tight">
+                          <ArrowUpCircle className="h-3.5 w-3.5 shrink-0" />
+                          <span>{t.fleet.upgradePlane}</span>
+                        </span>
+                        <span className="font-mono text-xs font-extrabold tabular-nums">
+                          {formatCurrency(upgradeCost)}
                         </span>
                       </button>
                     ) : (
-                      <span className="rounded-xl bg-[#DCFCE7] px-3 py-1.5 text-xs font-bold text-[#166534]">
+                      <div className="flex items-center justify-center rounded-2xl bg-[#DCFCE7] px-3 py-2.5 text-xs font-extrabold text-[#166534]">
                         MAX Lv 3
-                      </span>
+                      </div>
                     )}
 
                     <button
                       type="button"
                       onClick={() => onSellAircraft(plane.id)}
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#FEE2E2] hover:bg-[#FECACA] px-3.5 py-2 text-xs font-bold text-[#991B1B] transition-colors"
+                      className="flex flex-col items-center justify-center gap-0.5 rounded-2xl bg-[#FEE2E2] hover:bg-[#FECACA] px-2.5 py-2.5 text-center text-[#991B1B] transition-colors shadow-sm"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>{t.fleet.sellPlane}</span>
-                      <span className="font-mono tabular-nums">
-                        (+{formatCurrency(plane.currentValue)})
+                      <span className="inline-flex items-center gap-1 text-xs font-bold leading-tight">
+                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                        <span>{t.fleet.sellPlane}</span>
+                      </span>
+                      <span className="font-mono text-xs font-extrabold tabular-nums">
+                        +{formatCurrency(plane.currentValue)}
                       </span>
                     </button>
                   </div>
@@ -249,6 +256,12 @@ export const FleetView: React.FC<FleetViewProps> = ({
                 className="rounded-[28px] bg-gradient-to-b from-[#FDF2E2] to-[#F7EEBE] p-5 text-[#26201C] shadow-lg flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-3">
+                  <div className="border-b border-[#DFCEBC]/80 pb-2 text-center">
+                    <h3 className="font-display text-lg font-extrabold tracking-tight text-[#1E2736] leading-tight">
+                      {model.nameEn}
+                    </h3>
+                  </div>
+
                   <div className="flex items-start gap-3.5">
                     <AircraftSilhouetteBadge
                       role={model.role}
@@ -265,10 +278,9 @@ export const FleetView: React.FC<FleetViewProps> = ({
                           Cat {model.category}
                         </span>
                       </div>
-                      <h3 className="mt-1 font-display text-lg font-bold leading-snug">
-                        {language === 'bn' ? model.nameBn : model.nameEn}
-                      </h3>
-                      <div className="font-mono text-xs font-bold text-[#5E544C]">{model.code}</div>
+                      <div className="mt-1.5 font-mono text-xs font-bold text-[#5E544C]">
+                        {model.code}
+                      </div>
                     </div>
                   </div>
 
