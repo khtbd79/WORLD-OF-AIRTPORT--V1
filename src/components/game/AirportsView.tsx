@@ -104,28 +104,28 @@ export const AirportsView: React.FC<AirportsViewProps> = ({
                   </div>
 
                   <div className="grid grid-cols-3 gap-1.5 text-xs">
-                    <div className="rounded-xl bg-[#EFE0CF]/80 p-2">
-                      <div className="text-xs font-bold text-[#5E544C]">
+                    <div className="min-w-0 overflow-hidden rounded-xl bg-[#EFE0CF]/80 p-2">
+                      <div className="text-[10.5px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
                         {language === 'bn' ? 'রানওয়ে / গেট' : 'RWY / Gates'}
                       </div>
-                      <div className="font-mono font-extrabold tabular-nums">
+                      <div className="mt-0.5 font-mono text-xs sm:text-sm font-extrabold tabular-nums whitespace-nowrap">
                         {def.runwaysCount} · {gatesCount}/{def.maxGates}
                       </div>
                     </div>
-                    <div className="rounded-xl bg-[#EFE0CF]/80 p-2">
-                      <div className="text-xs font-bold text-[#5E544C]">
+                    <div className="min-w-0 overflow-hidden rounded-xl bg-[#EFE0CF]/80 p-2">
+                      <div className="text-[10.5px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
                         {t.airports.assignedPlanes}
                       </div>
-                      <div className="font-mono font-extrabold tabular-nums inline-flex items-center justify-center gap-1">
-                        <Plane className="h-3 w-3" />
+                      <div className="mt-0.5 font-mono text-xs sm:text-sm font-extrabold tabular-nums inline-flex items-center justify-center gap-1 whitespace-nowrap">
+                        <Plane className="h-3 w-3 shrink-0" />
                         {assignedCount}
                       </div>
                     </div>
-                    <div className="rounded-xl bg-[#EFE0CF]/80 p-2">
-                      <div className="text-xs font-bold text-[#5E544C]">
+                    <div className="min-w-0 overflow-hidden rounded-xl bg-[#EFE0CF]/80 p-2">
+                      <div className="text-[10.5px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
                         {t.airports.passiveBase}
                       </div>
-                      <div className="font-mono font-extrabold text-[#169C5E] tabular-nums">
+                      <div className="mt-0.5 font-mono text-[12px] sm:text-sm font-extrabold text-[#169C5E] tabular-nums whitespace-nowrap">
                         +{formatCurrency(passiveIncome)}
                       </div>
                     </div>

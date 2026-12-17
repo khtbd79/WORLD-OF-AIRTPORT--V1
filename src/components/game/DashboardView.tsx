@@ -382,35 +382,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div className="rounded-2xl bg-[#EFE0CF]/90 p-3">
-                <div className="text-xs font-bold text-[#5E544C]">
+              <div className="min-w-0 overflow-hidden rounded-2xl bg-[#EFE0CF]/90 px-2.5 py-2.5 sm:p-3">
+                <div className="text-[11px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
                   {language === 'bn' ? 'রানওয়ে' : 'Runways'}
                 </div>
-                <div className="mt-0.5 font-mono text-base font-extrabold tabular-nums text-[#26201C]">
+                <div className="mt-0.5 font-mono text-sm sm:text-base font-extrabold tabular-nums text-[#26201C] whitespace-nowrap">
                   {def.runwaysCount}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#EFE0CF]/90 p-3">
-                <div className="text-xs font-bold text-[#5E544C]">
+              <div className="min-w-0 overflow-hidden rounded-2xl bg-[#EFE0CF]/90 px-2.5 py-2.5 sm:p-3">
+                <div className="text-[11px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
                   {t.tower.gatesLabel}
                 </div>
-                <div className="mt-0.5 font-mono text-base font-extrabold tabular-nums text-[#26201C]">
+                <div className="mt-0.5 font-mono text-sm sm:text-base font-extrabold tabular-nums text-[#26201C] whitespace-nowrap">
                   {gatesCount}/{def.maxGates}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#EFE0CF]/90 p-3">
-                <div className="text-xs font-bold text-[#5E544C]">
+              <div className="min-w-0 overflow-hidden rounded-2xl bg-[#EFE0CF]/90 px-2.5 py-2.5 sm:p-3">
+                <div className="text-[11px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
                   {t.airports.passiveBase}
                 </div>
-                <div className="mt-0.5 font-mono text-base font-extrabold tabular-nums text-[#169C5E]">
+                <div className="mt-0.5 font-mono text-[13.5px] sm:text-base font-extrabold tabular-nums text-[#169C5E] whitespace-nowrap">
                   +{formatCurrency(passiveIncome)}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#EFE0CF]/90 p-3">
-                <div className="text-xs font-bold text-[#5E544C]">
+              <div className="min-w-0 overflow-hidden rounded-2xl bg-[#EFE0CF]/90 px-2.5 py-2.5 sm:p-3">
+                <div className="text-[11px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
                   {t.fleet.upkeep}
                 </div>
-                <div className="mt-0.5 font-mono text-base font-extrabold tabular-nums text-[#DC2626]">
+                <div className="mt-0.5 font-mono text-[13.5px] sm:text-base font-extrabold tabular-nums text-[#DC2626] whitespace-nowrap">
                   -{formatCurrency(upkeep)}
                 </div>
               </div>

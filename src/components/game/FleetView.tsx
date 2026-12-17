@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowUpCircle, Plane, ShoppingBag, Star, Trash2 } from 'lucide-react';
-import { getGroundEquipmentDef, getWorldAirportDef } from '../../data/airports';
+import { ArrowUpCircle, Plane, ShoppingBag, Trash2 } from 'lucide-react';
+import { getWorldAirportDef } from '../../data/airports';
 import { AIRCRAFT_CATALOG, getAircraftModel } from '../../data/fleet';
 import { getT } from '../../data/i18n';
 import {
@@ -8,9 +8,23 @@ import {
   computeAircraftShiftUpkeep,
   getAirportGatesCount,
 } from '../../engine/finance';
-import { formatCurrency } from '../../engine/prng';
+import { formatBalance, formatCurrency } from '../../engine/prng';
 import { GameState, LanguageCode } from '../../types/game';
 import { AircraftSilhouetteBadge } from '../common/AviationVisuals';
+
+function formatMetricMoney(amount: number, showPlus = false): string {
+  const abs = Math.abs(Math.round(amount));
+  const core =
+    abs >= 1_000_000 ? formatBalance(abs) : formatCurrency(abs);
+  if (amount < 0) return `-${core}`;
+  return showPlus ? `+${core}` : core;
+}
+
+function getMetricMoneySizeClass(text: string): string {
+  if (text.length >= 9) return 'text-[11px] sm:text-sm';
+  if (text.length >= 7) return 'text-[12px] sm:text-[15px]';
+  return 'text-[13.5px] sm:text-base';
+}
 
 interface FleetViewProps {
   game: GameState;
@@ -163,34 +177,45 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     </select>
                   </div>
 
-                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)] gap-2">
-                    <div className="rounded-2xl bg-[#EFE0CF] px-2.5 sm:px-3 py-2.5">
-                      <div className="text-[11px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap">
-                        {t.fleet.incomePerShift}
+                  {(() => {
+                    const incomeStr = formatMetricMoney(shiftIncome, true);
+                    const upkeepStr = formatMetricMoney(-upkeep);
+                    const netStr = formatMetricMoney(netShift, true);
+                    return (
+                      <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                        <div className="min-w-0 overflow-hidden rounded-2xl bg-[#EFE0CF] px-2 sm:px-3 py-2.5">
+                          <div className="text-[10.5px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
+                            {t.fleet.incomePerShift}
+                          </div>
+                          <div
+                            className={`mt-1 font-mono ${getMetricMoneySizeClass(incomeStr)} font-extrabold text-[#169C5E] tabular-nums whitespace-nowrap`}
+                          >
+                            {incomeStr}
+                          </div>
+                        </div>
+                        <div className="min-w-0 overflow-hidden rounded-2xl bg-[#EFE0CF] px-2 sm:px-3 py-2.5">
+                          <div className="text-[10.5px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
+                            {t.fleet.upkeep}
+                          </div>
+                          <div
+                            className={`mt-1 font-mono ${getMetricMoneySizeClass(upkeepStr)} font-extrabold text-[#DC2626] tabular-nums whitespace-nowrap`}
+                          >
+                            {upkeepStr}
+                          </div>
+                        </div>
+                        <div className="min-w-0 overflow-hidden rounded-2xl bg-[#EFE0CF] px-2 sm:px-3 py-2.5">
+                          <div className="text-[10.5px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
+                            {t.fleet.netPerShift}
+                          </div>
+                          <div
+                            className={`mt-1 font-mono ${getMetricMoneySizeClass(netStr)} font-extrabold text-[#26201C] tabular-nums whitespace-nowrap`}
+                          >
+                            {netStr}
+                          </div>
+                        </div>
                       </div>
-                      <div className="mt-1 font-mono text-sm sm:text-base font-extrabold text-[#169C5E] tabular-nums whitespace-nowrap">
-                        +{formatCurrency(shiftIncome)}
-                      </div>
-                    </div>
-                    <div className="rounded-2xl bg-[#EFE0CF] px-2.5 sm:px-3 py-2.5">
-                      <div className="text-[11px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap">
-                        {t.fleet.upkeep}
-                      </div>
-                      <div className="mt-1 font-mono text-sm sm:text-base font-extrabold text-[#DC2626] tabular-nums whitespace-nowrap">
-                        -{formatCurrency(upkeep)}
-                      </div>
-                    </div>
-                    <div className="rounded-2xl bg-[#EFE0CF] px-2.5 sm:px-3 py-2.5">
-                      <div className="text-[11px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap">
-                        {t.fleet.netPerShift}
-                      </div>
-                      <div className="mt-1 font-mono text-sm sm:text-base font-extrabold text-[#26201C] tabular-nums whitespace-nowrap">
-                        {netShift >= 0
-                          ? `+${formatCurrency(netShift)}`
-                          : `-${formatCurrency(Math.abs(netShift))}`}
-                      </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
 
                   <div className="grid grid-cols-2 gap-2.5 border-t border-[#DFCEBC] pt-3.5">
                     {plane.upgradeLevel < 3 ? (
@@ -198,7 +223,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                         type="button"
                         disabled={game.cash < upgradeCost}
                         onClick={() => onUpgradeAircraft(plane.id)}
-                        className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl px-2 sm:px-3 py-3 text-center transition-colors ${
+                        className={`min-w-0 overflow-hidden flex flex-col items-center justify-center gap-0.5 rounded-2xl px-2 sm:px-3 py-3 text-center transition-colors ${
                           game.cash >= upgradeCost
                             ? 'bg-[#26201C] hover:bg-[#3A312B] text-white shadow-sm'
                             : 'bg-[#EAE0D5] text-[#807368] cursor-not-allowed'
@@ -208,7 +233,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                           <ArrowUpCircle className="h-3.5 w-3.5 shrink-0" />
                           <span>{t.fleet.upgradePlane}</span>
                         </span>
-                        <span className="mt-0.5 font-mono text-sm sm:text-base font-extrabold tabular-nums whitespace-nowrap">
+                        <span className="mt-0.5 font-mono text-[13px] sm:text-base font-extrabold tabular-nums whitespace-nowrap">
                           {formatCurrency(upgradeCost)}
                         </span>
                       </button>
@@ -221,13 +246,13 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onSellAircraft(plane.id)}
-                      className="flex flex-col items-center justify-center gap-0.5 rounded-2xl bg-[#FEE2E2] hover:bg-[#FECACA] px-2 sm:px-3 py-3 text-center text-[#991B1B] transition-colors shadow-sm"
+                      className="min-w-0 overflow-hidden flex flex-col items-center justify-center gap-0.5 rounded-2xl bg-[#FEE2E2] hover:bg-[#FECACA] px-2 sm:px-3 py-3 text-center text-[#991B1B] transition-colors shadow-sm"
                     >
                       <span className="inline-flex items-center justify-center gap-1 text-[11px] sm:text-xs font-bold leading-tight whitespace-nowrap">
                         <Trash2 className="h-3.5 w-3.5 shrink-0" />
                         <span>{t.fleet.sellPlane}</span>
                       </span>
-                      <span className="mt-0.5 font-mono text-sm sm:text-base font-extrabold tabular-nums whitespace-nowrap">
+                      <span className="mt-0.5 font-mono text-[13px] sm:text-base font-extrabold tabular-nums whitespace-nowrap">
                         +{formatCurrency(plane.currentValue)}
                       </span>
                     </button>
@@ -238,7 +263,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
           </div>
         )
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {AIRCRAFT_CATALOG.map((model) => {
             const eligibleAirports = game.airports.filter(
               (a) => a.starTier >= model.minAirportStar
@@ -246,6 +271,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
             const hasEligibleAirport = eligibleAirports.length > 0;
             const canAfford = game.cash >= model.purchasePrice;
             const canBuy = hasEligibleAirport && hasFreeGate && canAfford;
+            const netShift = model.shiftFlightIncome - model.shiftUpkeep;
 
             const chosenId =
               selectedTargets[model.id] &&
@@ -254,76 +280,59 @@ export const FleetView: React.FC<FleetViewProps> = ({
                 : eligibleAirports.find((a) => a.id === game.activeAirportId)?.id ??
                   eligibleAirports[0]?.id;
 
+            const roleLabel =
+              model.role === 'cargo'
+                ? language === 'bn'
+                  ? 'কার্গো'
+                  : 'Cargo'
+                : model.role === 'vip'
+                  ? language === 'bn'
+                    ? 'ভিআইপি'
+                    : 'VIP'
+                  : language === 'bn'
+                    ? 'যাত্রীবাহী'
+                    : 'Passenger';
+
             return (
               <article
                 key={model.id}
                 className="rounded-[28px] bg-gradient-to-b from-[#FDF2E2] to-[#F7EEBE] p-5 text-[#26201C] shadow-lg flex flex-col justify-between space-y-4"
               >
-                <div className="space-y-3">
-                  <div className="border-b border-[#DFCEBC]/80 pb-2 text-center">
-                    <h3 className="font-display text-lg font-extrabold tracking-tight text-[#1E2736] leading-tight">
+                <div className="space-y-4">
+                  <div className="border-b border-[#DFCEBC]/80 pb-3 text-center">
+                    <h3 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-[#1E2736] leading-tight">
                       {model.nameEn}
                     </h3>
+                    <div className="mt-0.5 font-mono text-xs sm:text-sm font-semibold text-[#5E544C]">
+                      {model.code}
+                    </div>
                   </div>
 
-                  <div className="flex items-start gap-3.5">
+                  <div className="flex items-center gap-3 sm:gap-4">
                     <AircraftSilhouetteBadge
                       role={model.role}
                       code={model.code}
-                      className="h-16 w-24 shrink-0"
+                      className="h-24 w-36 sm:h-28 sm:w-44 shrink-0"
                     />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#EFE0CF] px-2 py-0.5 text-xs font-bold">
-                          <Star className="h-3 w-3 fill-[#F7CA44] text-[#D97706]" />
-                          {model.minAirportStar}★ {t.starShort[model.minAirportStar]}
-                        </span>
-                        <span className="rounded-lg bg-[#26201C] px-2 py-0.5 font-mono text-xs font-extrabold text-[#F7CA44]">
-                          Cat {model.category}
-                        </span>
+                    <div className="flex-1 min-w-0 flex flex-col items-center justify-center text-center space-y-2">
+                      <div className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-[#1E2736] leading-none">
+                        Cat {model.category}
                       </div>
-                      <div className="mt-1.5 font-mono text-xs font-bold text-[#5E544C]">
-                        {model.code}
+                      <span className="inline-flex items-center rounded-full bg-[#EFE0CF] px-3.5 py-1 text-xs sm:text-sm font-bold text-[#26201C] whitespace-nowrap">
+                        {roleLabel}
+                      </span>
+                      <div className="text-xs sm:text-sm text-[#5E544C] font-semibold tabular-nums whitespace-nowrap">
+                        {model.flightsPerShift}{' '}
+                        {language === 'bn' ? 'ফ্লাইট/শিফট' : 'flights/shift'}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-[#5E544C]">
-                    <span className="rounded-lg bg-[#EFE0CF] px-2 py-0.5">
-                      {model.requiredCrew} {t.tower.crewLabel}
-                    </span>
-                    <span className="rounded-lg bg-[#EFE0CF] px-2 py-0.5">
-                      {model.handlingMinutes} {t.tower.minutesShort}
-                    </span>
-                    {model.requiredEquipment.map((eqId) => {
-                      const eq = getGroundEquipmentDef(eqId);
-                      return (
-                        <span key={eqId} className="rounded-lg bg-[#EFE0CF] px-2 py-0.5">
-                          {language === 'bn' ? eq.shortBn : eq.shortEn}
-                        </span>
-                      );
-                    })}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="rounded-xl bg-[#EFE0CF] p-2">
-                      <div className="text-xs font-bold text-[#5E544C]">
-                        {t.fleet.incomePerShift}
-                      </div>
-                      <div className="font-mono font-extrabold text-[#169C5E] tabular-nums">
-                        +{formatCurrency(model.shiftFlightIncome)}
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-[#EFE0CF] p-2">
-                      <div className="text-xs font-bold text-[#5E544C]">{t.fleet.upkeep}</div>
-                      <div className="font-mono font-extrabold text-[#DC2626] tabular-nums">
-                        -{formatCurrency(model.shiftUpkeep)}
-                      </div>
-                    </div>
-                  </div>
-
-                  {hasEligibleAirport ? (
-                    eligibleAirports.length > 1 && (
+                  {hasEligibleAirport && eligibleAirports.length > 1 && (
+                    <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#EFE0CF] px-4 py-3 text-xs sm:text-sm">
+                      <span className="font-semibold text-[#5E544C] shrink-0">
+                        {t.fleet.assignedTo}:
+                      </span>
                       <select
                         value={chosenId}
                         onChange={(e) =>
@@ -332,34 +341,73 @@ export const FleetView: React.FC<FleetViewProps> = ({
                             [model.id]: e.target.value,
                           }))
                         }
-                        className="w-full rounded-xl bg-[#EFE0CF] px-3 py-2 font-mono text-xs font-bold text-[#26201C]"
+                        className="min-w-0 max-w-full rounded-xl bg-white px-3 py-1.5 font-mono text-xs sm:text-sm font-bold text-[#26201C] border border-[#D8C4AE]/80 shadow-xs"
                       >
-                        {eligibleAirports.map((ap) => (
-                          <option key={ap.id} value={ap.id}>
-                            {t.fleet.assignedTo}: {ap.iata} ({ap.starTier}★)
-                          </option>
-                        ))}
+                        {eligibleAirports.map((ap) => {
+                          const apDef = getWorldAirportDef(ap.id);
+                          return (
+                            <option key={ap.id} value={ap.id}>
+                              {ap.iata} — {language === 'bn' ? apDef.nameBn : apDef.nameEn}
+                            </option>
+                          );
+                        })}
                       </select>
-                    )
-                  ) : (
-                    <div className="rounded-xl bg-[#FEE2E2] px-3 py-2 text-xs font-bold text-[#991B1B]">
-                      {t.fleet.noEligibleAirport}
                     </div>
                   )}
+
+                  {(() => {
+                    const incomeStr = formatMetricMoney(model.shiftFlightIncome, true);
+                    const upkeepStr = formatMetricMoney(-model.shiftUpkeep);
+                    const netStr = formatMetricMoney(netShift, true);
+                    return (
+                      <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                        <div className="min-w-0 overflow-hidden rounded-2xl bg-[#EFE0CF] px-2 sm:px-3 py-2.5">
+                          <div className="text-[10.5px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
+                            {t.fleet.incomePerShift}
+                          </div>
+                          <div
+                            className={`mt-1 font-mono ${getMetricMoneySizeClass(incomeStr)} font-extrabold text-[#169C5E] tabular-nums whitespace-nowrap`}
+                          >
+                            {incomeStr}
+                          </div>
+                        </div>
+                        <div className="min-w-0 overflow-hidden rounded-2xl bg-[#EFE0CF] px-2 sm:px-3 py-2.5">
+                          <div className="text-[10.5px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
+                            {t.fleet.upkeep}
+                          </div>
+                          <div
+                            className={`mt-1 font-mono ${getMetricMoneySizeClass(upkeepStr)} font-extrabold text-[#DC2626] tabular-nums whitespace-nowrap`}
+                          >
+                            {upkeepStr}
+                          </div>
+                        </div>
+                        <div className="min-w-0 overflow-hidden rounded-2xl bg-[#EFE0CF] px-2 sm:px-3 py-2.5">
+                          <div className="text-[10.5px] sm:text-xs font-bold text-[#5E544C] whitespace-nowrap truncate">
+                            {t.fleet.netPerShift}
+                          </div>
+                          <div
+                            className={`mt-1 font-mono ${getMetricMoneySizeClass(netStr)} font-extrabold text-[#26201C] tabular-nums whitespace-nowrap`}
+                          >
+                            {netStr}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-[#DFCEBC] pt-3">
-                  <div className="font-mono text-base font-extrabold tabular-nums">
+                <div className="flex items-center justify-between gap-3 border-t border-[#DFCEBC] pt-3.5">
+                  <div className="min-w-0 font-mono text-base sm:text-xl font-extrabold text-[#26201C] tabular-nums whitespace-nowrap truncate">
                     {formatCurrency(model.purchasePrice)}
                   </div>
                   <button
                     type="button"
                     disabled={!canBuy}
                     onClick={() => onBuyAircraft(model.id, chosenId)}
-                    className={`min-h-[44px] rounded-2xl px-4 py-2 text-xs sm:text-sm font-bold transition-colors ${
+                    className={`shrink-0 min-h-[46px] rounded-2xl px-6 py-2.5 text-sm font-bold transition-colors whitespace-nowrap ${
                       canBuy
-                        ? 'bg-[#F7CA44] hover:bg-[#EBBF36] text-[#26201C]'
-                        : 'bg-[#E5D5C3] text-[#807368] cursor-not-allowed'
+                        ? 'bg-[#F7CA44] hover:bg-[#EBBF36] text-[#26201C] shadow-sm'
+                        : 'bg-[#EAE0D5] text-[#807368] cursor-not-allowed'
                     }`}
                   >
                     {t.fleet.buyBtn}
