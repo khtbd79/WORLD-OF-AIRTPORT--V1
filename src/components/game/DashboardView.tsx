@@ -801,27 +801,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                         }}
                                         className="w-full shrink-0 snap-center snap-always overflow-hidden px-2.5 py-2 transition-all text-center flex flex-col items-center justify-between gap-2 cursor-pointer"
                                       >
-                                        <AirportStandIllustration
-                                          occupied={Boolean(occupyingFlight)}
-                                          selected={isChosenStand}
-                                          className="h-24 w-full max-w-[192px] mx-auto"
-                                        />
-
-                                        <div className="flex items-center justify-center pt-0.5">
-                                          <span
-                                            className={`font-mono text-sm font-extrabold tracking-tight transition-colors ${
-                                              isChosenStand
-                                                ? 'rounded-lg bg-[#169C5E] px-2.5 py-0.5 text-white shadow-sm'
-                                                : occupyingFlight
-                                                  ? 'rounded-lg bg-[#26201C] px-3 py-0.5 text-[#F7CA44] shadow-sm'
-                                                  : 'text-[#26201C]'
-                                            }`}
-                                          >
-                                            G{ownedGate.number}-{ownedGate.category}
-                                          </span>
-                                        </div>
-
-                                        {occupyingFlight && (
+                                        {occupyingFlight ? (
                                           <div className="w-full max-w-[260px] rounded-2xl bg-[#1C2430] border border-[#F7CA44]/40 p-2.5 text-left text-white shadow-md space-y-2">
                                             <div className="flex items-center justify-between gap-1.5">
                                               <div className="min-w-0 flex items-center gap-1.5 font-mono text-xs font-extrabold truncate">
@@ -988,7 +968,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                               </button>
                                             )}
                                           </div>
+                                        ) : (
+                                          <AirportStandIllustration
+                                            occupied={false}
+                                            selected={isChosenStand}
+                                            className="h-24 w-full max-w-[192px] mx-auto"
+                                          />
                                         )}
+
+                                        <div className="flex items-center justify-center pt-0.5">
+                                          <span
+                                            className={`font-mono text-sm font-extrabold tracking-tight transition-colors ${
+                                              isChosenStand
+                                                ? 'rounded-lg bg-[#169C5E] px-2.5 py-0.5 text-white shadow-sm'
+                                                : occupyingFlight
+                                                  ? 'rounded-lg bg-[#26201C] px-3 py-0.5 text-[#F7CA44] shadow-sm'
+                                                  : 'text-[#26201C]'
+                                            }`}
+                                          >
+                                            G{ownedGate.number}-{ownedGate.category}
+                                          </span>
+                                        </div>
 
                                         {nextCat && upgradeCost !== null ? (
                                           <button
