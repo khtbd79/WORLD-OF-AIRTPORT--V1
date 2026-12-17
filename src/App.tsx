@@ -56,14 +56,67 @@ import {
   ShiftSummary,
 } from './types/game';
 
+const SESSION_NAV_KEY = 'woa_session_nav_v1';
+const VALID_SCREENS: GameScreen[] = [
+  'MENU',
+  'AIRPORT_SELECT',
+  'HOW_TO_PLAY',
+  'SETTINGS',
+  'ABOUT',
+  'PLAYING',
+];
+const VALID_TABS: NavSection[] = [
+  'tower',
+  'ground_ops',
+  'airports',
+  'fleet',
+  'facilities',
+  'reports',
+];
+
+function loadSessionNav(): {
+  screen: GameScreen;
+  returnScreen: GameScreen;
+  activeTab: NavSection;
+} {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_NAV_KEY);
+    if (!raw) return { screen: 'MENU', returnScreen: 'MENU', activeTab: 'tower' };
+    const parsed = JSON.parse(raw) as Partial<{
+      screen: GameScreen;
+      returnScreen: GameScreen;
+      activeTab: NavSection;
+    }>;
+    return {
+      screen: VALID_SCREENS.includes(parsed.screen as GameScreen)
+        ? (parsed.screen as GameScreen)
+        : 'MENU',
+      returnScreen: VALID_SCREENS.includes(parsed.returnScreen as GameScreen)
+        ? (parsed.returnScreen as GameScreen)
+        : 'MENU',
+      activeTab: VALID_TABS.includes(parsed.activeTab as NavSection)
+        ? (parsed.activeTab as NavSection)
+        : 'tower',
+    };
+  } catch {
+    return { screen: 'MENU', returnScreen: 'MENU', activeTab: 'tower' };
+  }
+}
+
 export function App() {
-  const [screen, setScreen] = useState<GameScreen>('MENU');
-  const [returnScreen, setReturnScreen] = useState<GameScreen>('MENU');
-  const [activeTab, setActiveTab] = useState<NavSection>('tower');
+  const initialSessionRef = useRef(loadSessionNav());
+  const [screen, setScreen] = useState<GameScreen>(initialSessionRef.current.screen);
+  const [returnScreen, setReturnScreen] = useState<GameScreen>(
+    initialSessionRef.current.returnScreen
+  );
+  const [activeTab, setActiveTab] = useState<NavSection>(
+    initialSessionRef.current.activeTab
+  );
 
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
   const [savedGame, setSavedGame] = useState<GameState | null>(null);
   const [game, setGame] = useState<GameState | null>(null);
+  const [isHydratingSave, setIsHydratingSave] = useState(true);
   const gameRef = useRef<GameState | null>(null);
 
   const [shiftSummary, setShiftSummary] = useState<ShiftSummary | null>(null);
@@ -90,14 +143,41 @@ export function App() {
   }, [t.pageTitle, lang]);
 
   useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        SESSION_NAV_KEY,
+        JSON.stringify({ screen, returnScreen, activeTab })
+      );
+    } catch {
+      // ignore
+    }
+  }, [screen, returnScreen, activeTab]);
+
+  useEffect(() => {
     let active = true;
     loadGameFromIndexedDB()
       .then((loaded) => {
-        if (active && loaded) {
+        if (!active) return;
+        if (loaded) {
           setSavedGame(loaded);
+          if (
+            initialSessionRef.current.screen === 'PLAYING' ||
+            initialSessionRef.current.returnScreen === 'PLAYING'
+          ) {
+            setGame((prev) => prev ?? loaded);
+          }
+        } else if (initialSessionRef.current.screen === 'PLAYING') {
+          setScreen('MENU');
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active && initialSessionRef.current.screen === 'PLAYING') {
+          setScreen('MENU');
+        }
+      })
+      .finally(() => {
+        if (active) setIsHydratingSave(false);
+      });
     return () => {
       active = false;
     };
@@ -480,6 +560,9 @@ export function App() {
   }
 
   if (!game) {
+    if (isHydratingSave && screen === 'PLAYING') {
+      return <div className="min-h-screen bg-[#151B24]" />;
+    }
     return (
       <AirportSelectScreen
         language={lang}
