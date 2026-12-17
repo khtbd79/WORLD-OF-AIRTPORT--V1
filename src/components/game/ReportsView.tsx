@@ -21,43 +21,49 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ game, language }) => {
   const upkeepSeries = game.shiftHistory.map((h) => h.totalUpkeep);
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-          {t.reports.title}
-        </h2>
+    <div className="space-y-5">
+      <header className="w-full rounded-2xl bg-[#252A36] p-1.5">
+        <div className="flex w-full items-center justify-center rounded-xl bg-[#F7CA44] px-5 py-2.5 text-lg sm:text-xl font-extrabold text-[#26201C] shadow-sm text-center">
+          <span>{t.reports.title}</span>
+        </div>
       </header>
 
       {/* Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl bg-[#F6E7D7] p-4 text-[#26201C]">
-          <div className="text-xs font-semibold text-[#665B53]">{t.hud.cash}</div>
-          <div className="mt-1 font-mono text-xl font-extrabold tabular-nums">
+        <div className="flex flex-col items-center justify-between text-center rounded-2xl bg-[#F6E7D7] px-3.5 py-3.5 sm:p-4 text-[#26201C] min-w-0 overflow-hidden">
+          <div className="w-full border-b border-[#DFCEBC]/80 pb-1.5 text-center text-[11px] sm:text-xs font-semibold text-[#665B53] leading-snug">
+            {t.hud.cash}
+          </div>
+          <div className="mt-2 font-mono text-lg sm:text-xl font-extrabold tabular-nums truncate max-w-full">
             {formatBalance(econ.cash)}
           </div>
         </div>
-        <div className="rounded-2xl bg-[#F6E7D7] p-4 text-[#26201C]">
-          <div className="text-xs font-semibold text-[#665B53]">
+        <div className="flex flex-col items-center justify-between text-center rounded-2xl bg-[#F6E7D7] px-3.5 py-3.5 sm:p-4 text-[#26201C] min-w-0 overflow-hidden">
+          <div className="w-full border-b border-[#DFCEBC]/80 pb-1.5 text-center text-[11px] sm:text-xs font-semibold text-[#665B53] leading-snug">
             {t.summaryModal.net}
           </div>
-          <div className="mt-1 font-mono text-xl font-extrabold text-[#169C5E] tabular-nums">
+          <div
+            className={`mt-2 font-mono text-lg sm:text-xl font-extrabold tabular-nums truncate max-w-full ${
+              econ.estimatedNetPerShift >= 0 ? 'text-[#169C5E]' : 'text-[#DC2626]'
+            }`}
+          >
             {econ.estimatedNetPerShift >= 0 ? '+' : ''}
             {formatCurrency(econ.estimatedNetPerShift)}
           </div>
         </div>
-        <div className="rounded-2xl bg-[#F6E7D7] p-4 text-[#26201C]">
-          <div className="text-xs font-semibold text-[#665B53]">
+        <div className="flex flex-col items-center justify-between text-center rounded-2xl bg-[#F6E7D7] px-3.5 py-3.5 sm:p-4 text-[#26201C] min-w-0 overflow-hidden">
+          <div className="w-full border-b border-[#DFCEBC]/80 pb-1.5 text-center text-[11px] sm:text-xs font-semibold text-[#665B53] leading-snug">
             {t.airports.flightsHandled}
           </div>
-          <div className="mt-1 font-mono text-xl font-extrabold tabular-nums">
+          <div className="mt-2 font-mono text-lg sm:text-xl font-extrabold tabular-nums truncate max-w-full">
             {econ.totalFlightsHandledAllTime}
           </div>
         </div>
-        <div className="rounded-2xl bg-[#F6E7D7] p-4 text-[#26201C]">
-          <div className="text-xs font-semibold text-[#665B53]">
+        <div className="flex flex-col items-center justify-between text-center rounded-2xl bg-[#F6E7D7] px-3.5 py-3.5 sm:p-4 text-[#26201C] min-w-0 overflow-hidden">
+          <div className="w-full border-b border-[#DFCEBC]/80 pb-1.5 text-center text-[11px] sm:text-xs font-semibold text-[#665B53] leading-snug">
             {language === 'bn' ? '৩-স্টার আন্তর্জাতিক হাব' : '3-Star International'}
           </div>
-          <div className="mt-1 font-mono text-xl font-extrabold text-[#D97706] tabular-nums">
+          <div className="mt-2 font-mono text-lg sm:text-xl font-extrabold text-[#D97706] tabular-nums truncate max-w-full">
             {econ.threeStarAirportsCount} / {econ.totalAirportsInWorld}
           </div>
         </div>
@@ -66,7 +72,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ game, language }) => {
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section className="rounded-3xl bg-[#F6E7D7] p-5 text-[#26201C] shadow-lg">
-          <h3 className="font-display text-lg font-bold mb-3">{t.reports.cashChart}</h3>
+          <h3 className="font-display text-lg font-bold pb-2.5 mb-3 border-b border-[#DFCEBC]/80 text-center">
+            {t.reports.cashChart}
+          </h3>
           <FinancialChart
             labels={labels}
             series={[
@@ -84,7 +92,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ game, language }) => {
         </section>
 
         <section className="rounded-3xl bg-[#F6E7D7] p-5 text-[#26201C] shadow-lg">
-          <h3 className="font-display text-lg font-bold mb-3">
+          <h3 className="font-display text-lg font-bold pb-2.5 mb-3 border-b border-[#DFCEBC]/80 text-center">
             {t.reports.revenueChart}
           </h3>
           <FinancialChart
@@ -108,41 +116,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ game, language }) => {
           />
         </section>
       </div>
-
-      {/* Transactions Ledger */}
-      <section className="rounded-3xl bg-[#F6E7D7] p-5 sm:p-6 text-[#26201C] shadow-lg space-y-3">
-        <h3 className="font-display text-lg font-bold">{t.reports.ledger}</h3>
-        <div className="divide-y divide-[#DFCEBC]">
-          {game.transactions.slice(0, 35).map((tx) => (
-            <div
-              key={tx.id}
-              className="py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
-            >
-              <div className="min-w-0">
-                <div className="font-bold text-[#26201C] truncate">
-                  {language === 'bn' ? tx.descriptionBn : tx.descriptionEn}
-                </div>
-                <div className="text-xs font-semibold text-[#5E544C]">
-                  {t.hud.shiftLabel} {tx.shift} · {tx.category}
-                </div>
-              </div>
-              <div className="text-right shrink-0">
-                <div
-                  className={`font-mono font-extrabold tabular-nums ${
-                    tx.amount >= 0 ? 'text-[#169C5E]' : 'text-[#DC2626]'
-                  }`}
-                >
-                  {tx.amount >= 0 ? '+' : ''}
-                  {formatCurrency(tx.amount)}
-                </div>
-                <div className="font-mono text-xs font-semibold text-[#5E544C] tabular-nums">
-                  {formatCurrency(tx.balanceAfter)}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
     </div>
   );
 };
