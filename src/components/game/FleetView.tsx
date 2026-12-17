@@ -39,47 +39,47 @@ export const FleetView: React.FC<FleetViewProps> = ({
   const hasFreeGate = game.aircraft.length < totalGates;
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-            {t.fleet.title}
-          </h2>
-        </div>
+    <div className="space-y-5">
+      <div className="flex w-full flex-col items-stretch gap-3">
+        <header className="w-full">
+          <div className="flex w-full items-center justify-center rounded-2xl bg-[#252A36] border border-white/10 px-5 py-2.5 text-lg sm:text-xl font-extrabold text-white shadow-sm tabular-nums text-center">
+            <span>{t.fleet.title}</span>
+            <span className="text-white/60">-</span>
+            <span className="text-[#F7CA44] font-mono">
+              {t.tower.gatesLabel} {game.aircraft.length}/{totalGates}
+            </span>
+          </div>
+        </header>
 
-        <div className="rounded-2xl bg-[#252A36] px-4 py-2.5 text-xs font-mono text-white/90 tabular-nums shrink-0">
-          {t.tower.gatesLabel}: {game.aircraft.length} / {totalGates}
+        {/* Tabs */}
+        <div className="flex w-full items-center justify-center rounded-2xl bg-[#252A36] p-1.5 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setTab('owned')}
+            className={`flex-1 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+              tab === 'owned'
+                ? 'bg-[#F7CA44] text-[#26201C]'
+                : 'text-white/80 hover:text-white'
+            }`}
+          >
+            <Plane className="h-4 w-4 shrink-0" />
+            <span>
+              {t.fleet.ownedTab} ({game.aircraft.length})
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('buy')}
+            className={`flex-1 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+              tab === 'buy'
+                ? 'bg-[#F7CA44] text-[#26201C]'
+                : 'text-white/80 hover:text-white'
+            }`}
+          >
+            <ShoppingBag className="h-4 w-4 shrink-0" />
+            <span>{t.fleet.buyTab}</span>
+          </button>
         </div>
-      </header>
-
-      {/* Tabs */}
-      <div className="inline-flex rounded-2xl bg-[#252A36] p-1.5 gap-1">
-        <button
-          type="button"
-          onClick={() => setTab('owned')}
-          className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-colors ${
-            tab === 'owned'
-              ? 'bg-[#F7CA44] text-[#26201C]'
-              : 'text-white/80 hover:text-white'
-          }`}
-        >
-          <Plane className="h-4 w-4" />
-          <span>
-            {t.fleet.ownedTab} ({game.aircraft.length})
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('buy')}
-          className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-colors ${
-            tab === 'buy'
-              ? 'bg-[#F7CA44] text-[#26201C]'
-              : 'text-white/80 hover:text-white'
-          }`}
-        >
-          <ShoppingBag className="h-4 w-4" />
-          <span>{t.fleet.buyTab}</span>
-        </button>
       </div>
 
       {tab === 'owned' ? (

@@ -103,8 +103,8 @@ export const I18N = {
       maxed: '৩ স্টার',
     },
     fleet: {
-      title: 'আমার বিমান ফ্লিট',
-      ownedTab: 'আমার বিমান',
+      title: 'আমার ফ্লিট',
+      ownedTab: 'বিমান',
       buyTab: 'নতুন বিমান',
       buyBtn: 'কিনুন',
       assignedTo: 'এয়ারপোর্ট',
