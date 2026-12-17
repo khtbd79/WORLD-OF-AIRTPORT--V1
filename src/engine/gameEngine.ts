@@ -223,6 +223,178 @@ function createUniqueArrivalCard(
   };
 }
 
+const AUTO_SHIFT_FLIGHTS_THRESHOLD = 5;
+
+export function computeNextRandomArrivalDelayMs(
+  airport: OwnedAirport,
+  isCompletelyIdle: boolean
+): number {
+  const starScale = Math.max(0.72, 1 - (airport.starTier - 1) * 0.12);
+  if (isCompletelyIdle) {
+    return Math.round((4500 + Math.random() * 5500) * starScale);
+  }
+  const roll = Math.random();
+  if (roll < 0.25) {
+    // Quick back-to-back arrival wave
+    return Math.round((4500 + Math.random() * 5000) * starScale);
+  }
+  if (roll < 0.8) {
+    // Steady normal interval
+    return Math.round((10500 + Math.random() * 10500) * starScale);
+  }
+  // Natural pause / breather in sky traffic
+  return Math.round((22000 + Math.random() * 14000) * starScale);
+}
+
+function createSingleRandomIncomingFlight(
+  shift: number,
+  airport: OwnedAirport,
+  aircraft: OwnedAircraft[],
+  existingQueue: IncomingFlightCard[]
+): IncomingFlightCard {
+  const rng = Math.random;
+  const rep = getAirportReputation(airport);
+  const alreadyHasActiveUnique = existingQueue.some(
+    (q) => q.isUniqueArrival && q.handlingStatus !== 'done'
+  );
+  if (rep >= 70 && !alreadyHasActiveUnique) {
+    const uniqueChance = rep >= 85 ? 0.28 : 0.16;
+    if (rng() < uniqueChance) {
+      return createUniqueArrivalCard(shift, airport, rng);
+    }
+  }
+
+  const def = getWorldAirportDef(airport.id);
+  const starMult = airport.starTier === 3 ? 2.8 : airport.starTier === 2 ? 1.75 : 1.0;
+  const facilityMult = getAirportFlightBonusMultiplier(airport);
+  const highestGateIdx = categoryIndex(getHighestGateCategory(airport));
+  const maxSpawnCatIdx = Math.min(6, highestGateIdx + 1);
+
+  const exactModels = AIRCRAFT_CATALOG.filter(
+    (m) => categoryIndex(m.category) <= highestGateIdx
+  );
+  const higherModels = AIRCRAFT_CATALOG.filter(
+    (m) => categoryIndex(m.category) === maxSpawnCatIdx
+  );
+
+  const waitingFlights = existingQueue.filter((f) => f.handlingStatus === 'waiting_landing');
+  const hasLandableWaiting = waitingFlights.some(
+    (f) => categoryIndex(f.category) <= highestGateIdx
+  );
+  const hasLockedPreviewWaiting = waitingFlights.some(
+    (f) => categoryIndex(f.category) > highestGateIdx
+  );
+
+  const assignedPlanes = aircraft.filter((p) => p.assignedAirportId === airport.id);
+  const activeOwnCount = existingQueue.filter(
+    (f) => f.isOwnFleet && f.handlingStatus !== 'done'
+  ).length;
+  const availableOwnPlanes = assignedPlanes.slice(activeOwnCount);
+
+  let ownPlane: OwnedAircraft | null = null;
+  if (availableOwnPlanes.length > 0 && rng() < 0.25) {
+    ownPlane =
+      availableOwnPlanes[Math.floor(rng() * availableOwnPlanes.length)] ?? null;
+  }
+
+  let model = ownPlane ? getAircraftModel(ownPlane.modelId) : null;
+  if (!model) {
+    const shouldAllowHigher =
+      hasLandableWaiting &&
+      !hasLockedPreviewWaiting &&
+      higherModels.length > 0 &&
+      rng() < 0.22;
+    const pool = shouldAllowHigher
+      ? higherModels
+      : exactModels.length > 0
+        ? exactModels
+        : AIRCRAFT_CATALOG;
+    model = pool[Math.floor(rng() * pool.length)] ?? AIRCRAFT_CATALOG[0];
+  }
+
+  const isOwnFleet = Boolean(ownPlane);
+  const airlinePool =
+    model.role === 'cargo' ? CARGO_AIRLINES : PASSENGER_AIRLINES;
+  const airline = isOwnFleet
+    ? { code: 'BG', bn: 'My Airline', en: 'My Airline' }
+    : airlinePool[Math.floor(rng() * airlinePool.length)] ?? airlinePool[0];
+
+  const originChoices = ORIGIN_IATAS.filter((c) => c !== airport.iata);
+  const originIata = originChoices[Math.floor(rng() * originChoices.length)] ?? 'DAC';
+
+  const catIdx = categoryIndex(model.category);
+  const jitter = 0.9 + rng() * 0.2;
+  const ownBonus = ownPlane ? 1.2 + (ownPlane.upgradeLevel - 1) * 0.18 : 1.0;
+  const classPayoutMultiplier: Record<string, number> = {
+    A: 0.72,
+    B: 1.05,
+    C: 2.0,
+    D: 2.75,
+    E: 3.6,
+    F: 5.8,
+    G: 8.5,
+  };
+  const classBonusAdd: Record<string, number> = {
+    A: 0,
+    B: 180,
+    C: 850,
+    D: 1350,
+    E: 1950,
+    F: 3600,
+    G: 5800,
+  };
+  const categoryMult = classPayoutMultiplier[model.category] ?? 1 + catIdx * 0.45;
+  const gearComplexityMult = 1 + model.requiredEquipment.length * 0.12;
+  const grossPayout = Math.round(
+    def.baseFlightIncome *
+      starMult *
+      facilityMult *
+      ownBonus *
+      categoryMult *
+      gearComplexityMult *
+      jitter +
+      (classBonusAdd[model.category] ?? catIdx * 480)
+  );
+  const serviceCost = Math.round(grossPayout * 0.34);
+  const netIncome = Math.max(180, grossPayout - serviceCost);
+
+  const passengers =
+    model.role === 'cargo'
+      ? 0
+      : Math.max(8, Math.round(model.passengersPerFlight * (0.72 + rng() * 0.25)));
+  const cargoTons =
+    model.role === 'cargo'
+      ? Math.round(12 + (catIdx + 1) * 14 + rng() * 14)
+      : Math.round(1 + rng() * 4);
+
+  const flightNum = 100 + Math.floor(rng() * 890);
+
+  return {
+    id: uid(`flt_live_${airport.iata}`),
+    flightCode: isOwnFleet ? `MY-${flightNum}` : `${airline.code}-${flightNum}`,
+    airlineNameBn: airline.bn,
+    airlineNameEn: airline.en,
+    aircraftCode: model.code,
+    aircraftNameBn: model.nameBn,
+    aircraftNameEn: model.nameEn,
+    role: model.role,
+    category: model.category,
+    originIata,
+    destinationIata: airport.iata,
+    passengers,
+    cargoTons,
+    serviceCost,
+    grossPayout,
+    netIncome,
+    isOwnFleet,
+    requiredCrew: model.requiredCrew,
+    handlingMinutes: model.handlingMinutes,
+    requiredEquipment: [...model.requiredEquipment],
+    handlingStatus: 'waiting_landing',
+    contractKey: getFlightContractKey(airline.en, model.code),
+  };
+}
+
 function addTransaction(
   state: GameState,
   category: string,
@@ -451,6 +623,9 @@ export function createNewGame(starterAirportId = 'DAC'): GameState {
     queuesByAirport: {
       [starterAirport.id]: initialFlights,
     },
+    nextArrivalAtByAirport: {
+      [starterAirport.id]: Date.now() + 9000,
+    },
     handledFlightIdsThisShift: [],
     shiftHandlingProfit: 0,
     shiftFlightsCount: 0,
@@ -562,13 +737,15 @@ export function normalizeGameState(raw: GameState): GameState {
     for (const ap of airports) {
       const q = raw.queuesByAirport[ap.id];
       queuesByAirport[ap.id] = Array.isArray(q)
-        ? q.map(normalizeFlight)
+        ? q.map(normalizeFlight).filter((f) => f.handlingStatus !== 'done')
         : generateIncomingFlightsForAirport(raw.currentShift, raw.seed, ap, raw.aircraft);
     }
   } else {
     for (const ap of airports) {
       if (ap.id === raw.activeAirportId && Array.isArray(raw.incomingFlights)) {
-        queuesByAirport[ap.id] = raw.incomingFlights.map(normalizeFlight);
+        queuesByAirport[ap.id] = raw.incomingFlights
+          .map(normalizeFlight)
+          .filter((f) => f.handlingStatus !== 'done');
       } else {
         queuesByAirport[ap.id] = generateIncomingFlightsForAirport(
           raw.currentShift,
@@ -578,6 +755,20 @@ export function normalizeGameState(raw: GameState): GameState {
         );
       }
     }
+  }
+
+  const nextArrivalAtByAirport: Record<string, number> = {};
+  const existingSchedule =
+    raw.nextArrivalAtByAirport && typeof raw.nextArrivalAtByAirport === 'object'
+      ? raw.nextArrivalAtByAirport
+      : {};
+  const nowTs = Date.now();
+  for (const ap of airports) {
+    const val = existingSchedule[ap.id];
+    nextArrivalAtByAirport[ap.id] =
+      typeof val === 'number' && Number.isFinite(val)
+        ? val
+        : nowTs + computeNextRandomArrivalDelayMs(ap, (queuesByAirport[ap.id] ?? []).length === 0);
   }
 
   const activeQueue = queuesByAirport[raw.activeAirportId] ?? [];
@@ -593,6 +784,7 @@ export function normalizeGameState(raw: GameState): GameState {
         : Date.now() + DAILY_FREE_CREW_COOLDOWN_MS,
     airports,
     queuesByAirport,
+    nextArrivalAtByAirport,
     incomingFlights: activeQueue,
   };
 }
@@ -873,6 +1065,12 @@ export function tickFlightHandling(
   departedFlights: IncomingFlightCard[];
   departedEvents: DepartedFlightEvent[];
   uniqueArrivals: IncomingFlightCard[];
+  arrivedFlights: Array<{ airportId: string; flight: IncomingFlightCard }>;
+  autoShiftRollovers: Array<{
+    shift: number;
+    netProfit: number;
+    justCompletedEmpire: boolean;
+  }>;
 } | null {
   const completedFlights: IncomingFlightCard[] = [];
   const landedFlights: IncomingFlightCard[] = [];
@@ -880,11 +1078,20 @@ export function tickFlightHandling(
   const departedFlights: IncomingFlightCard[] = [];
   const departedEvents: DepartedFlightEvent[] = [];
   const uniqueArrivals: IncomingFlightCard[] = [];
+  const arrivedFlights: Array<{ airportId: string; flight: IncomingFlightCard }> = [];
+  const autoShiftRollovers: Array<{
+    shift: number;
+    netProfit: number;
+    justCompletedEmpire: boolean;
+  }> = [];
   const newlyLandedRefs: Array<{ apId: string; flightId: string }> = [];
   let changed = false;
 
   const nextQueuesByAirport: Record<string, IncomingFlightCard[]> = {
     ...state.queuesByAirport,
+  };
+  const nextArrivalAtByAirport: Record<string, number> = {
+    ...(state.nextArrivalAtByAirport ?? {}),
   };
 
   let nextDailyFreeCrewCount =
@@ -1101,9 +1308,10 @@ export function tickFlightHandling(
     });
 
     if (queueChanged) {
+      const pruned = updatedQueue.filter((flt) => flt.handlingStatus !== 'done');
       nextQueuesByAirport[apId] = spawnedMidShiftUnique
-        ? [...updatedQueue, spawnedMidShiftUnique]
-        : updatedQueue;
+        ? [...pruned, spawnedMidShiftUnique]
+        : pruned;
     }
   }
 
@@ -1186,22 +1394,176 @@ export function tickFlightHandling(
     }
   }
 
+  // Continuous random radar arrivals across ALL unlocked airports (works across every tab!)
+  for (const ap of nextAirports) {
+    const queue = (nextQueuesByAirport[ap.id] ?? []).filter(
+      (f) => f.handlingStatus !== 'done'
+    );
+    const waitingCount = queue.filter(
+      (f) => f.handlingStatus === 'waiting_landing'
+    ).length;
+    const gatesCount = getAirportGatesCount(ap);
+    const maxWaiting = Math.min(5, Math.max(3, gatesCount + 1 + Math.floor(ap.starTier / 2)));
+    const maxTotal = Math.min(9, Math.max(5, gatesCount + 3 + ap.starTier));
+    const isCompletelyIdle = queue.length === 0;
+
+    if (waitingCount >= maxWaiting || queue.length >= maxTotal) {
+      // Radar full: push next check slightly forward so there is a natural pause when a slot opens
+      if (!nextArrivalAtByAirport[ap.id] || nextArrivalAtByAirport[ap.id] <= now) {
+        nextArrivalAtByAirport[ap.id] =
+          now + computeNextRandomArrivalDelayMs(ap, false);
+        changed = true;
+      }
+      continue;
+    }
+
+    const scheduledAt = nextArrivalAtByAirport[ap.id];
+    if (typeof scheduledAt !== 'number') {
+      nextArrivalAtByAirport[ap.id] =
+        now + computeNextRandomArrivalDelayMs(ap, isCompletelyIdle);
+      changed = true;
+      continue;
+    }
+
+    if (now >= scheduledAt) {
+      const spawned = createSingleRandomIncomingFlight(
+        state.currentShift,
+        ap,
+        state.aircraft,
+        queue
+      );
+      nextQueuesByAirport[ap.id] = [...queue, spawned];
+      nextArrivalAtByAirport[ap.id] =
+        now + computeNextRandomArrivalDelayMs(ap, false);
+      arrivedFlights.push({ airportId: ap.id, flight: spawned });
+      changed = true;
+    }
+  }
+
+  // Seamless automatic shift rollover every AUTO_SHIFT_FLIGHTS_THRESHOLD flights
+  let nextShift = state.currentShift;
+  let nextAircraft = state.aircraft;
+  let nextShiftHistory = state.shiftHistory;
+  let nextEmpireCompleted = state.empireCompleted;
+
+  if (nextShiftFlightsCount >= AUTO_SHIFT_FLIGHTS_THRESHOLD) {
+    changed = true;
+    const fleetIncome = nextAircraft.reduce(
+      (sum, p) => sum + computeAircraftShiftIncome({ ...state, airports: nextAirports }, p),
+      0
+    );
+    const facilityIncome = nextAirports.reduce(
+      (sum, a) => sum + computeAirportShiftPassiveIncome(a),
+      0
+    );
+    const airportUpkeep = nextAirports.reduce(
+      (sum, a) => sum + computeAirportShiftUpkeep(a),
+      0
+    );
+    const fleetUpkeep = nextAircraft.reduce(
+      (sum, p) => sum + computeAircraftShiftUpkeep(p),
+      0
+    );
+    const totalUpkeep = airportUpkeep + fleetUpkeep;
+    const passiveNet = fleetIncome + facilityIncome - totalUpkeep;
+    nextCash = Math.max(0, Math.round(nextCash + passiveNet));
+
+    nextAircraft = nextAircraft.map((p) => {
+      const m = getAircraftModel(p.modelId);
+      return {
+        ...p,
+        totalFlightsCompleted: p.totalFlightsCompleted + m.flightsPerShift,
+      };
+    });
+
+    const extraFleetFlights = nextAircraft.reduce(
+      (sum, p) => sum + getAircraftModel(p.modelId).flightsPerShift,
+      0
+    );
+    nextAirports = nextAirports.map((ap) => {
+      const apIncome = computeAirportShiftPassiveIncome(ap);
+      const assignedFlights = nextAircraft
+        .filter((p) => p.assignedAirportId === ap.id)
+        .reduce((s, p) => s + getAircraftModel(p.modelId).flightsPerShift, 0);
+      return {
+        ...ap,
+        rentedCrew: 0,
+        rentedEquipment: [],
+        flightsHandledTotal: ap.flightsHandledTotal + assignedFlights,
+        totalEarned: ap.totalEarned + apIncome,
+      };
+    });
+
+    const totalFlightsThisShift = nextShiftFlightsCount + extraFleetFlights;
+    const totalRevenueThisShift = nextShiftHandlingProfit + fleetIncome + facilityIncome;
+    const netShiftProfit = nextShiftHandlingProfit + passiveNet;
+
+    const allTenUnlockedAndThreeStar =
+      nextAirports.length >= WORLD_AIRPORTS.length &&
+      nextAirports.every((a) => a.starTier === 3);
+    const justCompletedEmpire = !nextEmpireCompleted && allTenUnlockedAndThreeStar;
+
+    const historyEntry = {
+      shift: nextShift,
+      label: `S${nextShift}`,
+      cash: nextCash,
+      totalRevenue: totalRevenueThisShift,
+      totalUpkeep,
+      netProfit: netShiftProfit,
+      flightsHandled: totalFlightsThisShift,
+      airportsOwned: nextAirports.length,
+      fleetCount: nextAircraft.length,
+    };
+
+    nextTransactions = [
+      {
+        id: uid('tx'),
+        shift: nextShift,
+        category: 'Shift Settlement',
+        descriptionBn: `শিফট ${nextShift} স্বয়ংক্রিয় নিষ্পত্তি`,
+        descriptionEn: `Shift ${nextShift} auto-settlement`,
+        amount: Math.round(passiveNet),
+        balanceAfter: nextCash,
+      },
+      ...nextTransactions,
+    ].slice(0, 120);
+
+    autoShiftRollovers.push({
+      shift: nextShift,
+      netProfit: netShiftProfit,
+      justCompletedEmpire,
+    });
+
+    nextShiftHistory = [...nextShiftHistory, historyEntry].slice(-48);
+    nextEmpireCompleted = nextEmpireCompleted || justCompletedEmpire;
+    nextShift += 1;
+    nextHandledIds = [];
+    nextShiftHandlingProfit = 0;
+    nextShiftFlightsCount = 0;
+    nextShiftPassengersCount = 0;
+  }
+
   if (!changed) return null;
 
   return {
     state: {
       ...state,
+      currentShift: nextShift,
       cash: nextCash,
       airports: nextAirports,
+      aircraft: nextAircraft,
       handledFlightIdsThisShift: nextHandledIds,
       shiftHandlingProfit: nextShiftHandlingProfit,
       shiftFlightsCount: nextShiftFlightsCount,
       shiftPassengersCount: nextShiftPassengersCount,
+      shiftHistory: nextShiftHistory,
+      empireCompleted: nextEmpireCompleted,
       transactions: nextTransactions,
       dailyFreeCrewCount: nextDailyFreeCrewCount,
       dailyFreeCrewFlightId: nextDailyFreeCrewFlightId,
       dailyFreeCrewResetAt: nextDailyFreeCrewResetAt,
       queuesByAirport: nextQueuesByAirport,
+      nextArrivalAtByAirport,
       incomingFlights: nextQueuesByAirport[state.activeAirportId] ?? state.incomingFlights,
     },
     completedFlights,
@@ -1210,6 +1572,8 @@ export function tickFlightHandling(
     departedFlights,
     departedEvents,
     uniqueArrivals,
+    arrivedFlights,
+    autoShiftRollovers,
   };
 }
 
@@ -1891,6 +2255,10 @@ export function buyWorldAirport(state: GameState, airportId: string): EngineResu
       queuesByAirport: {
         ...state.queuesByAirport,
         [newAp.id]: nextFlights,
+      },
+      nextArrivalAtByAirport: {
+        ...(state.nextArrivalAtByAirport ?? {}),
+        [newAp.id]: Date.now() + 9000,
       },
       transactions: addTransaction(
         state,

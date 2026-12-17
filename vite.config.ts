@@ -259,12 +259,12 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'CASHFLOW — Financial Strategy Simulation',
-          short_name: 'CASHFLOW',
+          name: 'World of Airports — Offline Airport Empire',
+          short_name: 'World of Airports',
           description:
-            'Complete offline financial life simulation & strategy game. Build passive income, manage assets & liabilities, and escape the Rat Race.',
-          theme_color: '#080E1C',
-          background_color: '#080E1C',
+            '100% offline airport management & strategy game. Expand gates, manage ground ops, grow your fleet, and unlock hubs worldwide.',
+          theme_color: '#191C24',
+          background_color: '#191C24',
           display: 'standalone',
           start_url: '/',
           scope: '/',

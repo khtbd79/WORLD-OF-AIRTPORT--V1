@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -67,7 +66,6 @@ interface DashboardViewProps {
   onLandFlight: (flightId: string, preferredGateId?: string) => void;
   onDispatchFlight: (flightId: string) => void;
   onTakeoffFlight: (flightId: string) => void;
-  onNextShift: () => void;
   onSwitchAirport: (airportId: string) => void;
   onUpgradeAirportStar: (airportId: string) => void;
   onExpandGates: (airportId: string, targetGateNumber?: number) => void;
@@ -131,7 +129,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onLandFlight,
   onDispatchFlight,
   onTakeoffFlight,
-  onNextShift,
   onSwitchAirport,
   onUpgradeAirportStar: _onUpgradeAirportStar,
   onExpandGates,
@@ -183,7 +180,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const { freeCrew } = getAirportHandlingStats(activeAp, activeQueue);
   const dailyFree = getDailyFreeCrewStatus(game, now);
 
-  const remainingFlights = activeQueue.filter((f) => f.handlingStatus !== 'done');
   const waitingLandingFlights = activeQueue.filter(
     (f) => f.handlingStatus === 'waiting_landing'
   );
@@ -462,23 +458,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Tactical Flight Dispatch & Apron Board */}
       <section className="space-y-4">
-        {remainingFlights.length === 0 ? (
-          <div className="rounded-[28px] bg-gradient-to-b from-[#FAF0DE] via-[#FAF0DE] to-[#F7EEBE] p-6 sm:p-7 text-center text-[#26201C] shadow-lg space-y-4">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#DCFCE7] text-[#169C5E]">
-              <CheckCircle2 className="h-8 w-8" />
-            </div>
-            <h4 className="font-display text-xl font-bold">{t.tower.shiftDoneTitle}</h4>
-            <button
-              type="button"
-              onClick={onNextShift}
-              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#169C5E] hover:bg-[#138550] px-6 py-3 text-base font-bold text-white shadow-md transition-colors"
-            >
-              <span>{t.tower.collectShiftBtn}</span>
-              <ArrowRight className="h-5 w-5" />
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-4">
+        <div className="space-y-4">
               {/* Standalone Runway Cards (রানওয়ে-1, রানওয়ে-2 ...) */}
               <div className="space-y-3">
                 {def.runwayLabels.map((rwy, rwyIdx) => {
@@ -1086,8 +1066,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
 
                 {waitingLandingFlights.length === 0 && waitingTakeoffFlights.length === 0 ? (
-                  <div className="py-3 flex items-center justify-center text-[#5E544C]/60">
-                    <Plane className="h-5 w-5" />
+                  <div className="py-5 flex flex-col items-center justify-center gap-1.5 text-center text-[#5E544C]">
+                    <Plane className="h-5 w-5 animate-pulse text-[#D97706]" />
+                    <div className="text-xs sm:text-sm font-bold text-[#5E544C]">
+                      {language === 'bn'
+                        ? 'নতুন ফ্লাইটের অপেক্ষায় রাডার সচল রয়েছে...'
+                        : 'Radar active — waiting for next incoming flight...'}
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -1364,8 +1349,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 )}
 
               </div>
-          </div>
-        )}
+        </div>
       </section>
     </div>
   );

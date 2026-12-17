@@ -248,6 +248,7 @@ export interface GameState {
 
   incomingFlights: IncomingFlightCard[];
   queuesByAirport: Record<string, IncomingFlightCard[]>;
+  nextArrivalAtByAirport?: Record<string, number>;
   handledFlightIdsThisShift: string[];
   shiftHandlingProfit: number;
   shiftFlightsCount: number;

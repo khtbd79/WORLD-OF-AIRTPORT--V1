@@ -514,7 +514,7 @@ export const NavDockIcon: React.FC<{
           <path d="M15.2 28.5V19.6C15.2 18.7 15.9 18 16.8 18H19.2C20.1 18 20.8 18.7 20.8 19.6V28.5H15.2Z" fill="#F7CA44" />
           <rect x="16.5" y="19.5" width="3" height="3.2" rx="0.6" fill="#FEF9C3" />
           {/* Apron ground line */}
-          <rect x="4.5" y="28.2" width="27" height="2.6" rx="1.3" fill={active ? '#F7CA44' : '#64748B'} />
+          <rect x="4.5" y="28.2" width="27" height="2.6" rx="1.3" fill="#64748B" />
         </svg>
       );
 

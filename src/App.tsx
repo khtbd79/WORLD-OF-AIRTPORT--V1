@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
 import { scrollPageToTop } from './utils/scroll';
 import { AirportsView } from './components/game/AirportsView';
@@ -18,7 +18,6 @@ import { SettingsScreen } from './components/screens/SettingsScreen';
 import { getT } from './data/i18n';
 import { computeAirportEconomics } from './engine/finance';
 import {
-  advanceShift,
   buildAirportFacility,
   buyAircraft,
   buyGroundEquipment,
@@ -204,21 +203,22 @@ export function App() {
     []
   );
 
-  // Live timer ticker for all active ground-handling and runway movements across all airports
+  // Continuous live timer for ground handling, runways, and random radar arrivals across ALL tabs
+  const hasGame = Boolean(game);
+  const allQueuesForTicker = Object.values(game?.queuesByAirport ?? {});
+  const hasRunway = allQueuesForTicker.some((q) =>
+    q.some(
+      (f) =>
+        f.handlingStatus === 'runway_landing' ||
+        f.handlingStatus === 'runway_takeoff'
+    )
+  );
+  const hasHandling = allQueuesForTicker.some((q) =>
+    q.some((f) => f.handlingStatus === 'handling')
+  );
+
   useEffect(() => {
-    if (!game) return;
-    const allQueues = Object.values(game.queuesByAirport ?? {});
-    const hasRunway = allQueues.some((q) =>
-      q.some(
-        (f) =>
-          f.handlingStatus === 'runway_landing' ||
-          f.handlingStatus === 'runway_takeoff'
-      )
-    );
-    const hasHandling = allQueues.some((q) =>
-      q.some((f) => f.handlingStatus === 'handling')
-    );
-    if (!hasHandling && !hasRunway) return;
+    if (!hasGame || screen !== 'PLAYING') return;
 
     const id = window.setInterval(() => {
       const current = gameRef.current;
@@ -271,7 +271,7 @@ export function App() {
         } else {
           sound.cashIn();
           const totalPay = result.departedFlights.reduce((s, f) => s + f.grossPayout, 0);
-          const totalXp = result.departedEvents.reduce((s, d) => s + d.earnedXp, 0);
+          const totalXp = result.departedEvents.reduce((s, d) => d.earnedXp + s, 0);
           const codes = result.departedFlights.map((f) => f.aircraftCode).join(', ');
           if (!ev.onTime) {
             showToast(
@@ -296,20 +296,17 @@ export function App() {
             );
           }
         }
-      } else if (result.uniqueArrivals.length > 0) {
-        sound.click();
-        const uCodes = result.uniqueArrivals.map((u) => u.aircraftCode).join(', ');
-        showToast(
-          lang === 'bn'
-            ? `★ রেপুটেশন ভালো থাকায় ইউনিক এরাইভাল এসেছে: ${uCodes}`
-            : `★ High reputation triggered a Unique Arrival: ${uCodes}`,
-          'success'
-        );
       }
-    }, hasRunway ? 120 : 300);
+      if (result.autoShiftRollovers.length > 0) {
+        const lastRoll = result.autoShiftRollovers[result.autoShiftRollovers.length - 1];
+        if (lastRoll.justCompletedEmpire) {
+          sound.victory();
+        }
+      }
+    }, hasRunway ? 120 : hasHandling ? 300 : 1000);
 
     return () => window.clearInterval(id);
-  }, [game, lang, showToast]);
+  }, [hasGame, screen, hasRunway, hasHandling, lang, showToast]);
 
   const updateSettings = (next: GameSettings) => {
     setSettings(next);
@@ -380,24 +377,6 @@ export function App() {
   const handleBuyEquipment = (airportId: string, eqId: GroundEquipmentId) => {
     if (!game) return;
     applyResult(buyGroundEquipment(game, airportId, eqId), () => sound.cashIn());
-  };
-
-  const handleNextShift = () => {
-    if (!game) return;
-    const res = advanceShift(game);
-    applyResult(res, (nextState) => {
-      sound.nextMonth();
-      if (res.shiftSummary) {
-        if (res.shiftSummary.justCompletedEmpire) {
-          sound.victory();
-        } else if (settings.autoShowShiftSummary) {
-          setShiftSummary(res.shiftSummary);
-        }
-      }
-      if (nextState.empireCompleted && !nextState.continueSandbox) {
-        sound.victory();
-      }
-    });
   };
 
   const handleSwitchAirport = (airportId: string) => {
@@ -608,7 +587,6 @@ export function App() {
             onLandFlight={handleLandFlight}
             onDispatchFlight={handleDispatchFlight}
             onTakeoffFlight={handleTakeoffFlight}
-            onNextShift={handleNextShift}
             onSwitchAirport={handleSwitchAirport}
             onUpgradeAirportStar={handleUpgradeAirportStar}
             onExpandGates={handleExpandGates}
