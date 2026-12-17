@@ -118,7 +118,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     <AircraftSilhouetteBadge
                       role={model.role}
                       code={model.code}
-                      className="h-20 w-24 shrink-0"
+                      className="h-20 w-28 shrink-0"
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
@@ -253,7 +253,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
                     <AircraftSilhouetteBadge
                       role={model.role}
                       code={model.code}
-                      className="h-16 w-20 shrink-0"
+                      className="h-16 w-24 shrink-0"
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">

@@ -99,7 +99,7 @@ export const AirportsView: React.FC<AirportsViewProps> = ({
                       iata={ap.iata}
                       accentColor={def.accentColor}
                       unlocked
-                      className="h-44 w-44 sm:h-48 sm:w-48"
+                      className="w-full max-w-[270px] h-40 sm:h-44"
                     />
                   </div>
 
@@ -233,7 +233,7 @@ export const AirportsView: React.FC<AirportsViewProps> = ({
                         iata={def.iata}
                         accentColor={def.accentColor}
                         unlocked
-                        className="h-44 w-44 sm:h-48 sm:w-48"
+                        className="w-full max-w-[270px] h-40 sm:h-44"
                       />
                     </div>
 

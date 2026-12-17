@@ -103,7 +103,7 @@ export const AirportSelectScreen: React.FC<AirportSelectScreenProps> = ({
                 iata={airport.iata}
                 accentColor={airport.accentColor}
                 unlocked
-                className="h-52 w-52 sm:h-60 sm:w-60"
+                className="w-full max-w-[280px] h-44 sm:h-48"
               />
             </div>
 

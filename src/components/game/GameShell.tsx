@@ -18,7 +18,7 @@ import { getT } from '../../data/i18n';
 import { computeAirportEconomics, getAirportLevelInfo } from '../../engine/finance';
 import { formatBalance } from '../../engine/prng';
 import { GameState, LanguageCode, NavSection } from '../../types/game';
-import { WorldOfAirportsLogo } from '../common/AviationVisuals';
+import { NavDockIcon, WorldOfAirportsLogo } from '../common/AviationVisuals';
 
 interface GameShellProps {
   game: GameState;
@@ -339,10 +339,9 @@ export const GameShell: React.FC<GameShellProps> = ({
         </main>
       </div>
 
-      {/* Mobile Bottom Dock (Icon-only) */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#10151D]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-5 px-2 py-2">
+      {/* Mobile Bottom Dock (Illustrated Icon-only) */}
+      <nav className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#10151D]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-5 gap-1.5 px-2.5 py-2">
         {bottomNavItems.map((item) => {
-          const Icon = item.icon;
           const active = activeTab === item.id;
           return (
             <button
@@ -350,13 +349,16 @@ export const GameShell: React.FC<GameShellProps> = ({
               type="button"
               aria-label={item.label}
               onClick={() => handleNav(item.id)}
-              className={`flex items-center justify-center py-2.5 rounded-xl transition-colors ${
+              className={`relative flex flex-col items-center justify-center py-2 rounded-2xl transition-all duration-200 ${
                 active
-                  ? 'text-[#F7CA44] bg-[#F7CA44]/10'
-                  : 'text-white/75 hover:text-white'
+                  ? 'bg-gradient-to-b from-[#F7CA44]/22 to-[#F7CA44]/8 border border-[#F7CA44]/40 shadow-[0_4px_14px_rgba(247,202,68,0.18)] scale-[1.03]'
+                  : 'bg-white/[0.03] border border-transparent hover:bg-white/[0.07] opacity-85 hover:opacity-100'
               }`}
             >
-              <Icon className="h-5 w-5" />
+              <NavDockIcon section={item.id} active={active} className="h-7 w-7" />
+              {active && (
+                <span className="mt-1 h-1 w-4 rounded-full bg-[#F7CA44]" aria-hidden="true" />
+              )}
             </button>
           );
         })}

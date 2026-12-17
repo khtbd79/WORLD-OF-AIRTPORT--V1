@@ -53,9 +53,9 @@ export const GroundOpsView: React.FC<GroundOpsViewProps> = ({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl bg-[#1C2430] border border-white/10 p-4 sm:p-5 space-y-4 shadow-lg">
+      <section className="rounded-[28px] bg-[#FAF0DE] p-5 sm:p-6 space-y-4 text-[#26201C] shadow-xl">
         <div className="flex flex-col items-center gap-2.5 text-center">
-          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white text-center">
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#26201C] text-center">
             {t.tower.opsTitle}
           </h2>
 
@@ -66,10 +66,10 @@ export const GroundOpsView: React.FC<GroundOpsViewProps> = ({
                   key={ap.id}
                   type="button"
                   onClick={() => onSwitchAirport(ap.id)}
-                  className={`rounded-xl px-3 py-1.5 font-mono text-xs font-bold transition-colors ${
+                  className={`rounded-xl px-3.5 py-1.5 font-mono text-xs font-bold transition-colors ${
                     ap.id === activeAp.id
-                      ? 'bg-[#F7CA44] text-[#26201C]'
-                      : 'bg-[#151C26] text-white/80 hover:bg-white/10'
+                      ? 'bg-[#26201C] text-[#F7CA44]'
+                      : 'bg-[#EFE0CF] text-[#4A423C] hover:bg-[#E4D1BD]'
                   }`}
                 >
                   {ap.iata}
@@ -79,8 +79,8 @@ export const GroundOpsView: React.FC<GroundOpsViewProps> = ({
           )}
         </div>
 
-        {/* Crew Card with Image — Direct Buy + 24h Free Crew */}
-        <div className="rounded-2xl bg-[#151C26] border border-white/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+        {/* Crew Card with Image — Dark Card inside Warm Cream Hub */}
+        <div className="rounded-2xl bg-[#151C26] border border-white/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 text-white shadow-md">
           <div className="flex items-center gap-3.5">
             <GroundCrewImage className="h-16 w-16 border border-white/10" />
             <div>
@@ -137,7 +137,7 @@ export const GroundOpsView: React.FC<GroundOpsViewProps> = ({
           </button>
         </div>
 
-        {/* 4 Ground Equipment Cards with Clear Images and 0/50 Limits */}
+        {/* 4 Ground Equipment Cards — Dark Cards inside Warm Cream Hub */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {GROUND_EQUIPMENT.map((eq) => {
             const ownedCount = getEquipmentOwnedCount(activeAp, eq.id);
@@ -148,7 +148,7 @@ export const GroundOpsView: React.FC<GroundOpsViewProps> = ({
             return (
               <div
                 key={eq.id}
-                className={`rounded-2xl p-3.5 border flex items-center gap-3.5 transition-colors ${
+                className={`rounded-2xl p-3.5 border flex items-center gap-3.5 text-white shadow-md transition-colors ${
                   ownedCount > 0
                     ? 'bg-[#13251E] border-[#169C5E]/45'
                     : 'bg-[#151C26] border-white/10'

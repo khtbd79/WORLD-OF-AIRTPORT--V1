@@ -1,45 +1,39 @@
 import React, { useState } from 'react';
 import { Plane, Radar, ShieldCheck, Sparkles, TowerControl, Users, Wrench } from 'lucide-react';
-import { AircraftRole, GroundEquipmentId } from '../../types/game';
-import clayAirportDac from '../../assets/images/clay_airport_dac_1797403030786.webp';
-import clayAirportKtm from '../../assets/images/clay_airport_ktm_1797403033171.webp';
-import clayAirportDel from '../../assets/images/clay_airport_del_1797403717738.webp';
-import clayAirportBkk from '../../assets/images/clay_airport_bkk_1797403054212.webp';
-import clayAirportDxb from '../../assets/images/clay_airport_dxb_1797403054926.webp';
-import clayAirportSin from '../../assets/images/clay_airport_sin_1797403057583.webp';
-import clayAirportIst from '../../assets/images/clay_airport_ist_1797403055900.webp';
-import clayAirportHnd from '../../assets/images/clay_airport_hnd_1797403734285.webp';
-import clayAirportLhr from '../../assets/images/clay_airport_lhr_1797403057046.webp';
-import clayAirportJfk from '../../assets/images/clay_airport_jfk_1797403734271.webp';
-import clayPlanePassenger from '../../assets/images/clay_plane_passenger_1797403078212.webp';
-import clayPlaneCargo from '../../assets/images/clay_plane_cargo_1797403079157.webp';
-import clayPlaneVip from '../../assets/images/clay_plane_vip_1797403077084.webp';
+import { AircraftRole, GroundEquipmentId, NavSection } from '../../types/game';
+import realIsoAirportDacImg from '../../assets/images/real_iso_airport_hub_1797484445966_transparent.png';
+import realIsoAirportKtmImg from '../../assets/images/real_airport_ktm_iso_1797485071354_transparent.png';
+import realIsoAirportDxbSinImg from '../../assets/images/real_airport_dxb_sin_iso_1797485074235_transparent.png';
+import realIsoAirportLhrJfkImg from '../../assets/images/real_airport_lhr_jfk_iso_1797485071429_transparent.png';
+import realIsoPlanePassengerImg from '../../assets/images/real_plane_passenger_full_1797485073134_transparent.png';
+import realIsoPlaneCargoImg from '../../assets/images/real_plane_cargo_full_1797485075325_transparent.png';
+import realIsoPlaneVipImg from '../../assets/images/real_plane_vip_full_1797485073866_transparent.png';
 import groundCrewImg from '../../assets/images/ground_crew_team_1797406469864.jpg';
 import gseGpuImg from '../../assets/images/gse_gpu_unit_1797406471090.jpg';
 import gseFuelImg from '../../assets/images/gse_fuel_truck_1797406469767.jpg';
 import gseLoaderImg from '../../assets/images/gse_baggage_loader_1797406471395.jpg';
 import gseTugImg from '../../assets/images/gse_pushback_tug_1797406469569.jpg';
 import runwayStripImg from '../../assets/images/airport_runway_strip_1797418781774.jpg';
-import airportEmptyStandImg from '../../assets/images/stand_empty_transparent.png';
-import airportOccupiedStandImg from '../../assets/images/stand_occupied_transparent.png';
+import realIsoStandEmptyImg from '../../assets/images/real_iso_stand_empty_1797484445501_transparent.png';
+import realIsoStandOccupiedImg from '../../assets/images/real_iso_stand_occupied_1797484445440_transparent.png';
 
-const AIRPORT_CLAY_MAP: Record<string, string> = {
-  DAC: clayAirportDac,
-  KTM: clayAirportKtm,
-  DEL: clayAirportDel,
-  BKK: clayAirportBkk,
-  DXB: clayAirportDxb,
-  SIN: clayAirportSin,
-  IST: clayAirportIst,
-  HND: clayAirportHnd,
-  LHR: clayAirportLhr,
-  JFK: clayAirportJfk,
+const AIRPORT_REAL_MAP: Record<string, string> = {
+  DAC: realIsoAirportDacImg,
+  KTM: realIsoAirportKtmImg,
+  DEL: realIsoAirportDacImg,
+  BKK: realIsoAirportLhrJfkImg,
+  DXB: realIsoAirportDxbSinImg,
+  SIN: realIsoAirportDxbSinImg,
+  IST: realIsoAirportDxbSinImg,
+  HND: realIsoAirportDacImg,
+  LHR: realIsoAirportLhrJfkImg,
+  JFK: realIsoAirportLhrJfkImg,
 };
 
-const PLANE_CLAY_MAP: Record<AircraftRole, string> = {
-  passenger: clayPlanePassenger,
-  cargo: clayPlaneCargo,
-  vip: clayPlaneVip,
+const PLANE_REAL_MAP: Record<AircraftRole, string> = {
+  passenger: realIsoPlanePassengerImg,
+  cargo: realIsoPlaneCargoImg,
+  vip: realIsoPlaneVipImg,
 };
 
 export const WorldOfAirportsLogo: React.FC<{
@@ -82,17 +76,17 @@ export const AircraftSilhouetteBadge: React.FC<{
   className?: string;
 }> = ({ role, code, className = '' }) => {
   const [imgErr, setImgErr] = useState(false);
-  const src = PLANE_CLAY_MAP[role] ?? clayPlanePassenger;
+  const src = PLANE_REAL_MAP[role] ?? realIsoPlanePassengerImg;
 
   if (!imgErr) {
     return (
-      <div className={`relative flex items-center justify-center ${className}`}>
+      <div className={`relative flex items-center justify-center p-0.5 ${className}`}>
         <img
           src={src}
           alt={code}
           referrerPolicy="no-referrer"
           onError={() => setImgErr(true)}
-          className="h-full w-full object-contain drop-shadow-[0_8px_12px_rgba(38,32,28,0.16)]"
+          className="max-h-full max-w-full object-contain drop-shadow-[0_6px_10px_rgba(38,32,28,0.18)]"
         />
       </div>
     );
@@ -117,17 +111,17 @@ export const AirportHubIllustration: React.FC<{
   className?: string;
 }> = ({ iata, accentColor, className = '' }) => {
   const [imgErr, setImgErr] = useState(false);
-  const src = AIRPORT_CLAY_MAP[iata] ?? clayAirportDac;
+  const src = AIRPORT_REAL_MAP[iata] ?? realIsoAirportDacImg;
 
   if (!imgErr) {
     return (
-      <div className={`relative flex items-center justify-center ${className}`}>
+      <div className={`relative flex items-center justify-center p-1 ${className}`}>
         <img
           src={src}
-          alt={`${iata} airport 3D diorama`}
+          alt={`${iata} airport 3D architectural model`}
           referrerPolicy="no-referrer"
           onError={() => setImgErr(true)}
-          className="h-full w-full object-contain mix-blend-multiply drop-shadow-[0_10px_16px_rgba(38,32,28,0.16)]"
+          className="max-h-full max-w-full object-contain drop-shadow-[0_10px_16px_rgba(38,32,28,0.2)]"
         />
       </div>
     );
@@ -339,20 +333,20 @@ export const AirportStandIllustration: React.FC<{
   className?: string;
 }> = ({ occupied = false, locked = false, selected = false, className = '' }) => {
   const [err, setErr] = useState(false);
-  const src = occupied ? airportOccupiedStandImg : airportEmptyStandImg;
+  const src = occupied ? realIsoStandOccupiedImg : realIsoStandEmptyImg;
 
   if (!err) {
     return (
-      <div className={`relative flex items-center justify-center overflow-visible ${className}`}>
+      <div className={`relative flex items-center justify-center p-1 ${className}`}>
         <img
           src={src}
           alt="Airport Stand"
           referrerPolicy="no-referrer"
           onError={() => setErr(true)}
-          className={`h-full w-full object-contain select-none transition-transform ${
+          className={`max-h-full max-w-full object-contain select-none transition-transform ${
             selected
-              ? 'scale-110 drop-shadow-[0_6px_12px_rgba(22,156,94,0.4)]'
-              : 'scale-105 drop-shadow-[0_5px_9px_rgba(38,32,28,0.14)]'
+              ? 'scale-[1.03] drop-shadow-[0_6px_12px_rgba(22,156,94,0.45)]'
+              : 'scale-100 drop-shadow-[0_6px_10px_rgba(38,32,28,0.2)]'
           } ${locked ? 'opacity-55 grayscale-[30%]' : ''}`}
         />
       </div>
@@ -365,3 +359,135 @@ export const AirportStandIllustration: React.FC<{
     </div>
   );
 };
+
+export const NavDockIcon: React.FC<{
+  section: NavSection;
+  active?: boolean;
+  className?: string;
+}> = ({ section, active = false, className = 'h-7 w-7' }) => {
+  switch (section) {
+    case 'tower':
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          {/* Radar waves */}
+          <path
+            d="M13 6.5C15.5 4.4 20.5 4.4 23 6.5"
+            stroke={active ? '#F7CA44' : '#7DD3FC'}
+            strokeWidth="2"
+            strokeLinecap="round"
+            opacity={active ? 1 : 0.75}
+          />
+          {/* Antenna */}
+          <line x1="18" y1="7" x2="18" y2="11" stroke="#E2E8F0" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="18" cy="7" r="1.6" fill="#F7CA44" />
+          {/* Control cab roof */}
+          <path d="M9.5 12.5C9.5 11.4 10.4 10.5 11.5 10.5H24.5C25.6 10.5 26.5 11.4 26.5 12.5L25.5 14H10.5L9.5 12.5Z" fill="#CBD5E1" />
+          {/* Glowing glass cab */}
+          <path d="M10.5 14H25.5L23.5 19.5H12.5L10.5 14Z" fill={active ? '#F7CA44' : '#38BDF8'} />
+          <path d="M13 14.8H23L22 18.2H14L13 14.8Z" fill={active ? '#FEF08A' : '#BAE6FD'} opacity="0.8" />
+          {/* Tower shaft */}
+          <path d="M14.5 19.5H21.5L22.5 30H13.5L14.5 19.5Z" fill="#E2E8F0" />
+          <path d="M18 19.5H21.5L22.5 30H18V19.5Z" fill="#94A3B8" opacity="0.5" />
+          {/* Base pad */}
+          <rect x="10" y="29" width="16" height="3.2" rx="1.6" fill={active ? '#F7CA44' : '#64748B'} />
+        </svg>
+      );
+
+    case 'ground_ops':
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          {/* Gear wheel behind */}
+          <circle cx="22.5" cy="14" r="6.5" fill={active ? '#34D399' : '#38BDF8'} opacity="0.92" />
+          <circle cx="22.5" cy="14" r="2.7" fill="#10151D" />
+          <path
+            d="M22.5 5.8V7.8M22.5 20.2V22.2M14.3 14H16.3M28.7 14H30.7M16.7 8.2L18.1 9.6M26.9 18.4L28.3 19.8M28.3 8.2L26.9 9.6M18.1 18.4L16.7 19.8"
+            stroke={active ? '#34D399' : '#38BDF8'}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+          {/* Crisp golden wrench */}
+          <path
+            d="M19.8 18.2L10.4 27.6C9.4 28.6 7.8 28.6 6.8 27.6C5.8 26.6 5.8 25 6.8 24L16.2 14.6C15.8 13.1 16.2 11.4 17.4 10.2C18.8 8.8 20.9 8.5 22.6 9.3L19.8 12.1L22.3 14.6L25.1 11.8C25.9 13.5 25.6 15.6 24.2 17C23 18.2 21.3 18.6 19.8 18.2Z"
+            fill="#F7CA44"
+            stroke="#10151D"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+          <circle cx="9.2" cy="25.2" r="1.1" fill="#10151D" />
+        </svg>
+      );
+
+    case 'fleet':
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          {/* Sky badge accent */}
+          <circle cx="18" cy="18" r="12.5" fill={active ? '#F7CA44' : '#38BDF8'} opacity={active ? 0.16 : 0.1} />
+          {/* Tail & Wings */}
+          <path
+            d="M10.5 14L15 16L13.5 9L16 8.2L19.8 15.2L25.8 17.4C27.5 18 28.6 19.1 28.4 20.2C28.2 21.3 26.8 21.7 25 21.4L19.2 20.2L15.4 27.8L13 27.2L14.8 19.4L10.4 18.2L8.4 21L6.8 20.4L8.1 16.6L7.2 13L8.8 12.5L10.5 14Z"
+            fill={active ? '#F7CA44' : '#E2E8F0'}
+          />
+          {/* Gold fuselage highlight */}
+          <path
+            d="M12.5 16.7L25.8 18.8C26.9 19 27.7 19.5 27.7 20.1C27.6 20.6 26.8 20.9 25.6 20.7L12.5 18.6V16.7Z"
+            fill={active ? '#FEF08A' : '#F7CA44'}
+          />
+          {/* Wing accent */}
+          <path d="M16 8.2L19.2 14.8L16.5 14.4L14.4 8.7L16 8.2Z" fill="#38BDF8" opacity="0.85" />
+        </svg>
+      );
+
+    case 'facilities':
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          {/* Terminal curved roof */}
+          <path
+            d="M5.5 16C9 10.8 13.5 9 18 9C22.5 9 27 10.8 30.5 16H5.5Z"
+            fill={active ? '#F7CA44' : '#38BDF8'}
+          />
+          {/* Main concourse body */}
+          <rect x="7" y="16" width="22" height="12.5" rx="2" fill="#E2E8F0" />
+          {/* Side glass bays */}
+          <rect x="9.2" y="18.2" width="4.2" height="4" rx="0.9" fill="#0EA5E9" />
+          <rect x="22.6" y="18.2" width="4.2" height="4" rx="0.9" fill="#0EA5E9" />
+          {/* Central atrium arch */}
+          <path d="M15.2 28.5V19.6C15.2 18.7 15.9 18 16.8 18H19.2C20.1 18 20.8 18.7 20.8 19.6V28.5H15.2Z" fill="#F7CA44" />
+          <rect x="16.5" y="19.5" width="3" height="3.2" rx="0.6" fill="#FEF9C3" />
+          {/* Apron ground line */}
+          <rect x="4.5" y="28.2" width="27" height="2.6" rx="1.3" fill={active ? '#F7CA44' : '#64748B'} />
+        </svg>
+      );
+
+    case 'reports':
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          {/* Ascending bars */}
+          <rect x="6.5" y="20" width="5.5" height="9.5" rx="1.6" fill="#38BDF8" />
+          <rect x="15.2" y="14.5" width="5.5" height="15" rx="1.6" fill="#34D399" />
+          <rect x="24" y="9.5" width="5.5" height="20" rx="1.6" fill="#F7CA44" />
+          {/* Trend line */}
+          <path
+            d="M8.5 15.5L17.5 10.5L26 6.2"
+            stroke="#FFFFFF"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="8.5" cy="15.5" r="1.8" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="1.2" />
+          <circle cx="17.5" cy="10.5" r="1.8" fill="#34D399" stroke="#FFFFFF" strokeWidth="1.2" />
+          <circle cx="26.2" cy="6.2" r="2" fill="#F7CA44" stroke="#FFFFFF" strokeWidth="1.2" />
+        </svg>
+      );
+
+    default:
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          <circle cx="18" cy="18" r="11" fill="#38BDF8" opacity="0.25" />
+          <circle cx="18" cy="18" r="9.5" stroke="#38BDF8" strokeWidth="2" />
+          <ellipse cx="18" cy="18" rx="4.5" ry="9.5" stroke="#F7CA44" strokeWidth="1.6" />
+          <line x1="8.5" y1="18" x2="27.5" y2="18" stroke="#E2E8F0" strokeWidth="1.6" />
+        </svg>
+      );
+  }
+};
+

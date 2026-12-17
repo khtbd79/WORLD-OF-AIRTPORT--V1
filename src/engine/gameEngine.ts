@@ -77,22 +77,48 @@ export interface DepartedFlightEvent {
   newLevel: number;
 }
 
-const VISITING_AIRLINES = [
-  { bn: 'বেঙ্গল স্কাইওয়েজ', en: 'Bengal Skyways' },
-  { bn: 'এশিয়া জেট', en: 'Asia Jet' },
-  { bn: 'গ্লোবাল কার্গো লাইন', en: 'Global Cargo Line' },
-  { bn: 'সিল্করুট এয়ার', en: 'SilkRoute Air' },
-  { bn: 'হিমালয়া উইংস', en: 'Himalaya Wings' },
-  { bn: 'অ্যারো এক্সপ্রেস', en: 'Aero Express' },
+const PASSENGER_AIRLINES = [
+  { code: 'BG', bn: 'বিমান বাংলাদেশ এয়ারলাইনস', en: 'Biman Bangladesh Airlines' },
+  { code: 'BS', bn: 'ইউএস-বাংলা এয়ারলাইনস', en: 'US-Bangla Airlines' },
+  { code: 'EK', bn: 'এমিরেটস', en: 'Emirates' },
+  { code: 'QR', bn: 'কাতার এয়ারওয়েজ', en: 'Qatar Airways' },
+  { code: 'SQ', bn: 'সিঙ্গাপুর এয়ারলাইনস', en: 'Singapore Airlines' },
+  { code: 'TK', bn: 'টার্কিশ এয়ারলাইনস', en: 'Turkish Airlines' },
+  { code: 'BA', bn: 'ব্রিটিশ এয়ারওয়েজ', en: 'British Airways' },
+  { code: 'LH', bn: 'লুফথানসা', en: 'Lufthansa' },
+  { code: 'AI', bn: 'এয়ার ইন্ডিয়া', en: 'Air India' },
+  { code: 'TG', bn: 'থাই এয়ারওয়েজ', en: 'Thai Airways' },
+  { code: 'NH', bn: 'অল নিপ্পন এয়ারওয়েজ (ANA)', en: 'ANA All Nippon Airways' },
 ];
+
+const CARGO_AIRLINES = [
+  { code: 'D0', bn: 'ডিএইচএল এক্সপ্রেস কার্গো', en: 'DHL Express Cargo' },
+  { code: 'FX', bn: 'ফেডেক্স এক্সপ্রেস', en: 'FedEx Express' },
+  { code: 'QR', bn: 'কাতার এয়ারওয়েজ কার্গো', en: 'Qatar Airways Cargo' },
+  { code: 'EK', bn: 'এমিরেটস স্কাইকার্গো', en: 'Emirates SkyCargo' },
+];
+
+const LEGACY_AIRLINE_REMAP: Record<string, { bn: string; en: string }> = {
+  'Bengal Skyways': PASSENGER_AIRLINES[0],
+  'Asia Jet': PASSENGER_AIRLINES[1],
+  'Global Cargo Line': CARGO_AIRLINES[0],
+  'SilkRoute Air': PASSENGER_AIRLINES[2],
+  'Himalaya Wings': PASSENGER_AIRLINES[3],
+  'Aero Express': PASSENGER_AIRLINES[4],
+  'Classic Supreme Jet': { bn: 'ব্রিটিশ এয়ারওয়েজ', en: 'British Airways' },
+  'Star Elite Airlines': { bn: 'সিঙ্গাপুর এয়ারলাইনস', en: 'Singapore Airlines' },
+  'Titan Special Cargo': { bn: 'আন্তোনভ এয়ারলাইনস', en: 'Antonov Airlines' },
+  'Royal Global Charter': { bn: 'লুফথানসা', en: 'Lufthansa' },
+};
 
 const UNIQUE_ARRIVAL_POOL = [
   {
     code: 'CONC-X',
-    nameBn: 'সুপারসনিক হেরিটেজ ভিআইপি',
-    nameEn: 'Supersonic Heritage VIP',
-    airlineBn: 'ক্লাসিক সুপ্রিম জেট',
-    airlineEn: 'Classic Supreme Jet',
+    flightPrefix: 'BA',
+    nameBn: 'কনকর্ড ভিআইপি চার্টার',
+    nameEn: 'British Airways Concorde VIP',
+    airlineBn: 'ব্রিটিশ এয়ারওয়েজ',
+    airlineEn: 'British Airways',
     role: 'vip' as const,
     category: 'C' as const,
     passengers: 92,
@@ -103,10 +129,11 @@ const UNIQUE_ARRIVAL_POOL = [
   },
   {
     code: 'A350-ULR',
-    nameBn: 'এয়ারবাস এ৩৫০ গোল্ডেন এডিশন',
-    nameEn: 'Airbus A350 Golden Edition',
-    airlineBn: 'স্টার এলিট এয়ারলাইনস',
-    airlineEn: 'Star Elite Airlines',
+    flightPrefix: 'SQ',
+    nameBn: 'সিঙ্গাপুর এয়ারলাইনস এ৩৫০-ইউএলআর',
+    nameEn: 'Singapore Airlines A350-900ULR',
+    airlineBn: 'সিঙ্গাপুর এয়ারলাইনস',
+    airlineEn: 'Singapore Airlines',
     role: 'passenger' as const,
     category: 'D' as const,
     passengers: 280,
@@ -117,10 +144,11 @@ const UNIQUE_ARRIVAL_POOL = [
   },
   {
     code: 'AN-124',
-    nameBn: 'আন্তোনভ এএন-১২৪ স্পেশাল কার্গো',
-    nameEn: 'Antonov AN-124 Special Cargo',
-    airlineBn: 'টাইটান স্পেশাল কার্গো',
-    airlineEn: 'Titan Special Cargo',
+    flightPrefix: 'ADB',
+    nameBn: 'আন্তোনভ এএন-১২৪ হেভি কার্গো',
+    nameEn: 'Antonov AN-124 Cargo',
+    airlineBn: 'আন্তোনভ এয়ারলাইনস',
+    airlineEn: 'Antonov Airlines',
     role: 'cargo' as const,
     category: 'D' as const,
     passengers: 0,
@@ -131,10 +159,11 @@ const UNIQUE_ARRIVAL_POOL = [
   },
   {
     code: 'B747-8i',
-    nameBn: 'বোয়িং ৭৪৭-৮ রয়্যাল ভিআইপি',
-    nameEn: 'Boeing 747-8i Royal VIP',
-    airlineBn: 'রয়্যাল গ্লোবাল চার্টার',
-    airlineEn: 'Royal Global Charter',
+    flightPrefix: 'LH',
+    nameBn: 'লুফথানসা বোয়িং ৭৪৭-৮আই',
+    nameEn: 'Lufthansa Boeing 747-8i',
+    airlineBn: 'লুফথানসা',
+    airlineEn: 'Lufthansa',
     role: 'vip' as const,
     category: 'E' as const,
     passengers: 180,
@@ -169,7 +198,7 @@ function createUniqueArrivalCard(
 
   return {
     id: uid(`uniq_${shift}_${airport.iata}`),
-    flightCode: `VIP-${flightNum}`,
+    flightCode: `${template.flightPrefix}-${flightNum}`,
     airlineNameBn: template.airlineBn,
     airlineNameEn: template.airlineEn,
     aircraftCode: template.code,
@@ -254,9 +283,11 @@ export function generateIncomingFlightsForAirport(
       model = AIRCRAFT_CATALOG[0];
     }
 
+    const airlinePool =
+      model.role === 'cargo' ? CARGO_AIRLINES : PASSENGER_AIRLINES;
     const airline = isOwnFleet
-      ? { bn: 'আমার এয়ারলাইন', en: 'My Airline' }
-      : VISITING_AIRLINES[Math.floor(rng() * VISITING_AIRLINES.length)];
+      ? { code: 'BG', bn: 'আমার এয়ারলাইন', en: 'My Airline' }
+      : airlinePool[Math.floor(rng() * airlinePool.length)] ?? airlinePool[0];
 
     const originChoices = ORIGIN_IATAS.filter((c) => c !== airport.iata);
     const originIata = originChoices[Math.floor(rng() * originChoices.length)] ?? 'DAC';
@@ -310,7 +341,7 @@ export function generateIncomingFlightsForAirport(
 
     cards.push({
       id: uid(`flt_${shift}_${airport.iata}_${i}`),
-      flightCode: isOwnFleet ? `MY-${flightNum}` : `WOA-${flightNum}`,
+      flightCode: isOwnFleet ? `MY-${flightNum}` : `${airline.code}-${flightNum}`,
       airlineNameBn: airline.bn,
       airlineNameEn: airline.en,
       aircraftCode: model.code,
@@ -507,8 +538,13 @@ export function normalizeGameState(raw: GameState): GameState {
       AIRCRAFT_CATALOG.find((m) => m.code === f.aircraftCode) ?? AIRCRAFT_CATALOG[0];
     const status =
       f.handlingStatus ?? (handledSet.has(f.id) ? 'done' : 'queued');
+    const remappedAirline = LEGACY_AIRLINE_REMAP[f.airlineNameEn];
+    const airlineNameBn = remappedAirline ? remappedAirline.bn : f.airlineNameBn;
+    const airlineNameEn = remappedAirline ? remappedAirline.en : f.airlineNameEn;
     return {
       ...f,
+      airlineNameBn,
+      airlineNameEn,
       category: f.category ?? model.category,
       requiredCrew: typeof f.requiredCrew === 'number' ? f.requiredCrew : model.requiredCrew,
       handlingMinutes:
@@ -517,7 +553,7 @@ export function normalizeGameState(raw: GameState): GameState {
         ? f.requiredEquipment
         : [...model.requiredEquipment],
       handlingStatus: status,
-      contractKey: f.contractKey ?? getFlightContractKey(f.airlineNameEn, f.aircraftCode),
+      contractKey: f.contractKey ?? getFlightContractKey(airlineNameEn, f.aircraftCode),
     };
   };
 
