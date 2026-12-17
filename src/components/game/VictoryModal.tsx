@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Award } from 'lucide-react';
-import woaVictoryImg from '../../assets/images/woa_victory_emblem_1797400836560.jpg';
+import woaVictoryImg from '../../assets/images/opt_victory_emblem.webp';
 import { getT } from '../../data/i18n';
 import { formatBalance } from '../../engine/prng';
 import { AirportEconomicsSummary, LanguageCode } from '../../types/game';
@@ -29,6 +29,8 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
             <img
               src={woaVictoryImg}
               alt="Aviation Empire Trophy"
+              loading="eager"
+              decoding="sync"
               referrerPolicy="no-referrer"
               onError={() => setImgErr(true)}
               className="h-full w-full object-cover"

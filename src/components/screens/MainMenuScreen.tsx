@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronDown, Info, Settings } from 'lucide-react';
-import woaMenuHeroImg from '../../assets/images/woa_menu_hero_1797400834951.jpg';
+import woaMenuHeroImg from '../../assets/images/opt_menu_hero.webp';
 import { getWorldAirportDef } from '../../data/airports';
 import { getT } from '../../data/i18n';
 import { formatBalance } from '../../engine/prng';
@@ -50,6 +50,8 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
           <img
             src={woaMenuHeroImg}
             alt="World of Airports twilight runway and control tower"
+            loading="eager"
+            decoding="sync"
             referrerPolicy="no-referrer"
             onError={() => setBgError(true)}
             className="h-full w-full object-cover brightness-[0.52] contrast-[1.08]"

@@ -1,33 +1,42 @@
 import React, { useState } from 'react';
 import { Plane, Radar, ShieldCheck, Sparkles, TowerControl, Users, Wrench } from 'lucide-react';
 import { AircraftRole, GroundEquipmentId, NavSection } from '../../types/game';
-import realIsoAirportDacImg from '../../assets/images/real_iso_airport_hub_1797484445966_transparent.png';
-import realIsoAirportKtmImg from '../../assets/images/real_airport_ktm_iso_1797485071354_transparent.png';
-import realIsoAirportDxbSinImg from '../../assets/images/real_airport_dxb_sin_iso_1797485074235_transparent.png';
-import realIsoAirportLhrJfkImg from '../../assets/images/real_airport_lhr_jfk_iso_1797485071429_transparent.png';
-import realIsoPlanePassengerImg from '../../assets/images/real_plane_passenger_full_1797485073134_transparent.png';
-import realIsoPlaneCargoImg from '../../assets/images/real_plane_cargo_full_1797485075325_transparent.png';
-import realIsoPlaneVipImg from '../../assets/images/real_plane_vip_full_1797485073866_transparent.png';
-import groundCrewImg from '../../assets/images/ground_crew_team_1797406469864.jpg';
-import gseGpuImg from '../../assets/images/gse_gpu_unit_1797406471090.jpg';
-import gseFuelImg from '../../assets/images/gse_fuel_truck_1797406469767.jpg';
-import gseLoaderImg from '../../assets/images/gse_baggage_loader_1797406471395.jpg';
-import gseTugImg from '../../assets/images/gse_pushback_tug_1797406469569.jpg';
-import runwayStripImg from '../../assets/images/airport_runway_strip_1797418781774.jpg';
-import realIsoStandEmptyImg from '../../assets/images/real_iso_stand_empty_1797484445501_transparent.png';
-import realIsoStandOccupiedImg from '../../assets/images/real_iso_stand_occupied_1797484445440_transparent.png';
+import realIsoAirportDacImg from '../../assets/images/opt_airport_dac.webp';
+import realIsoAirportKtmImg from '../../assets/images/opt_airport_ktm.webp';
+import realIsoAirportDelImg from '../../assets/images/opt_airport_del.webp';
+import realIsoAirportBkkImg from '../../assets/images/opt_airport_bkk.webp';
+import realIsoAirportDxbImg from '../../assets/images/opt_airport_dxb.webp';
+import realIsoAirportSinImg from '../../assets/images/opt_airport_sin.webp';
+import realIsoAirportIstImg from '../../assets/images/opt_airport_ist.webp';
+import realIsoAirportHndImg from '../../assets/images/opt_airport_hnd.webp';
+import realIsoAirportLhrImg from '../../assets/images/opt_airport_lhr.webp';
+import realIsoAirportJfkImg from '../../assets/images/opt_airport_jfk.webp';
+import realIsoPlanePassengerImg from '../../assets/images/opt_plane_passenger.webp';
+import realIsoPlaneCargoImg from '../../assets/images/opt_plane_cargo.webp';
+import realIsoPlaneVipImg from '../../assets/images/opt_plane_vip.webp';
+import groundCrewImg from '../../assets/images/opt_ground_crew.webp';
+import gseGpuImg from '../../assets/images/opt_gse_gpu.webp';
+import gseFuelImg from '../../assets/images/opt_gse_fuel.webp';
+import gseLoaderImg from '../../assets/images/opt_gse_loader.webp';
+import gseTugImg from '../../assets/images/opt_gse_tug.webp';
+import runwayStripImg from '../../assets/images/opt_runway_strip.webp';
+import realIsoStandEmptyImg from '../../assets/images/opt_stand_empty.webp';
+import realIsoStandOccupiedImg from '../../assets/images/opt_stand_occupied.webp';
+import menuHeroImg from '../../assets/images/opt_menu_hero.webp';
+import directorPortraitImg from '../../assets/images/opt_director_portrait.webp';
+import victoryEmblemImg from '../../assets/images/opt_victory_emblem.webp';
 
 const AIRPORT_REAL_MAP: Record<string, string> = {
   DAC: realIsoAirportDacImg,
   KTM: realIsoAirportKtmImg,
-  DEL: realIsoAirportDacImg,
-  BKK: realIsoAirportLhrJfkImg,
-  DXB: realIsoAirportDxbSinImg,
-  SIN: realIsoAirportDxbSinImg,
-  IST: realIsoAirportDxbSinImg,
-  HND: realIsoAirportDacImg,
-  LHR: realIsoAirportLhrJfkImg,
-  JFK: realIsoAirportLhrJfkImg,
+  DEL: realIsoAirportDelImg,
+  BKK: realIsoAirportBkkImg,
+  DXB: realIsoAirportDxbImg,
+  SIN: realIsoAirportSinImg,
+  IST: realIsoAirportIstImg,
+  HND: realIsoAirportHndImg,
+  LHR: realIsoAirportLhrImg,
+  JFK: realIsoAirportJfkImg,
 };
 
 const PLANE_REAL_MAP: Record<AircraftRole, string> = {
@@ -35,6 +44,41 @@ const PLANE_REAL_MAP: Record<AircraftRole, string> = {
   cargo: realIsoPlaneCargoImg,
   vip: realIsoPlaneVipImg,
 };
+
+const PRELOAD_CACHE = new Map<string, HTMLImageElement>();
+
+export function preloadAllAviationImages(extraUrls: string[] = []): void {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+  const urls = [
+    ...Object.values(AIRPORT_REAL_MAP),
+    ...Object.values(PLANE_REAL_MAP),
+    groundCrewImg,
+    gseGpuImg,
+    gseFuelImg,
+    gseLoaderImg,
+    gseTugImg,
+    runwayStripImg,
+    realIsoStandEmptyImg,
+    realIsoStandOccupiedImg,
+    menuHeroImg,
+    directorPortraitImg,
+    victoryEmblemImg,
+    ...extraUrls,
+  ];
+  for (const url of urls) {
+    if (!url || PRELOAD_CACHE.has(url)) continue;
+    const img = new Image();
+    img.decoding = 'sync';
+    img.loading = 'eager';
+    img.src = url;
+    PRELOAD_CACHE.set(url, img);
+    if (typeof img.decode === 'function') {
+      img.decode().catch(() => {});
+    }
+  }
+}
+
+preloadAllAviationImages();
 
 export const WorldOfAirportsLogo: React.FC<{
   subtitle?: string;
@@ -75,17 +119,20 @@ export const AircraftSilhouetteBadge: React.FC<{
   code: string;
   className?: string;
 }> = ({ role, code, className = '' }) => {
-  const [imgErr, setImgErr] = useState(false);
+  const [erroredSrc, setErroredSrc] = useState<string | null>(null);
   const src = PLANE_REAL_MAP[role] ?? realIsoPlanePassengerImg;
 
-  if (!imgErr) {
+  if (erroredSrc !== src) {
     return (
       <div className={`relative flex items-center justify-center p-0.5 ${className}`}>
         <img
+          key={src}
           src={src}
           alt={code}
+          loading="eager"
+          decoding="sync"
           referrerPolicy="no-referrer"
-          onError={() => setImgErr(true)}
+          onError={() => setErroredSrc(src)}
           className="max-h-full max-w-full object-contain drop-shadow-[0_6px_10px_rgba(38,32,28,0.18)]"
         />
       </div>
@@ -110,17 +157,20 @@ export const AirportHubIllustration: React.FC<{
   unlocked?: boolean;
   className?: string;
 }> = ({ iata, accentColor, className = '' }) => {
-  const [imgErr, setImgErr] = useState(false);
+  const [erroredSrc, setErroredSrc] = useState<string | null>(null);
   const src = AIRPORT_REAL_MAP[iata] ?? realIsoAirportDacImg;
 
-  if (!imgErr) {
+  if (erroredSrc !== src) {
     return (
       <div className={`relative flex items-center justify-center p-1 ${className}`}>
         <img
+          key={src}
           src={src}
           alt={`${iata} airport 3D architectural model`}
+          loading="eager"
+          decoding="sync"
           referrerPolicy="no-referrer"
-          onError={() => setImgErr(true)}
+          onError={() => setErroredSrc(src)}
           className="max-h-full max-w-full object-contain drop-shadow-[0_10px_16px_rgba(38,32,28,0.2)]"
         />
       </div>
@@ -195,6 +245,8 @@ export const GroundCrewImage: React.FC<{ className?: string }> = ({
     <img
       src={groundCrewImg}
       alt="Crew"
+      loading="eager"
+      decoding="sync"
       onError={() => setErr(true)}
       className={`rounded-2xl object-cover bg-[#1B2432] shrink-0 ${className}`}
     />
@@ -206,9 +258,9 @@ export const GroundEquipmentImage: React.FC<{
   alt: string;
   className?: string;
 }> = ({ id, alt, className = 'h-16 w-16' }) => {
-  const [err, setErr] = useState(false);
+  const [erroredSrc, setErroredSrc] = useState<string | null>(null);
   const src = GSE_IMAGE_MAP[id];
-  if (err || !src) {
+  if (!src || erroredSrc === src) {
     return (
       <div
         className={`flex items-center justify-center rounded-2xl bg-[#1B2432] text-[#F7CA44] ${className}`}
@@ -219,9 +271,12 @@ export const GroundEquipmentImage: React.FC<{
   }
   return (
     <img
+      key={src}
       src={src}
       alt={alt}
-      onError={() => setErr(true)}
+      loading="eager"
+      decoding="sync"
+      onError={() => setErroredSrc(src)}
       className={`rounded-2xl object-cover bg-[#1B2432] shrink-0 ${className}`}
     />
   );
@@ -279,6 +334,8 @@ export const RunwayStripVisual: React.FC<{
         <img
           src={runwayStripImg}
           alt={`Runway ${endA}/${endB}`}
+          loading="eager"
+          decoding="sync"
           referrerPolicy="no-referrer"
           onError={() => setErr(true)}
           className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 w-full h-auto"
@@ -332,17 +389,20 @@ export const AirportStandIllustration: React.FC<{
   selected?: boolean;
   className?: string;
 }> = ({ occupied = false, locked = false, selected = false, className = '' }) => {
-  const [err, setErr] = useState(false);
+  const [erroredSrc, setErroredSrc] = useState<string | null>(null);
   const src = occupied ? realIsoStandOccupiedImg : realIsoStandEmptyImg;
 
-  if (!err) {
+  if (erroredSrc !== src) {
     return (
       <div className={`relative flex items-center justify-center p-1 ${className}`}>
         <img
+          key={src}
           src={src}
           alt="Airport Stand"
+          loading="eager"
+          decoding="sync"
           referrerPolicy="no-referrer"
-          onError={() => setErr(true)}
+          onError={() => setErroredSrc(src)}
           className={`max-h-full max-w-full object-contain select-none transition-transform ${
             selected
               ? 'scale-[1.03] drop-shadow-[0_6px_12px_rgba(22,156,94,0.45)]'
@@ -490,4 +550,123 @@ export const NavDockIcon: React.FC<{
       );
   }
 };
+
+interface AirlineLogoPart {
+  text: string;
+  color: string;
+  className?: string;
+}
+
+const AIRLINE_BRAND_PARTS: Record<string, AirlineLogoPart[]> = {
+  'My Airline': [
+    { text: 'My Airline', color: '#F7CA44', className: 'font-display font-extrabold tracking-tight' },
+  ],
+  'Biman Bangladesh Airlines': [
+    { text: 'Biman ', color: '#2EE59D', className: 'font-display font-extrabold tracking-tight' },
+    { text: 'Bangladesh', color: '#FF5C6C', className: 'font-display font-bold tracking-tight' },
+    { text: ' Airlines', color: '#A7F3D0', className: 'font-display font-semibold' },
+  ],
+  'US-Bangla Airlines': [
+    { text: 'US-', color: '#F8FAFC', className: 'font-display font-extrabold tracking-tight' },
+    { text: 'Bangla', color: '#38BDF8', className: 'font-display font-extrabold tracking-tight' },
+    { text: ' Airlines', color: '#FACC15', className: 'font-display font-semibold' },
+  ],
+  Emirates: [
+    { text: 'Emirates', color: '#FF4D58', className: 'font-serif font-bold tracking-wide' },
+  ],
+  'Emirates SkyCargo': [
+    { text: 'Emirates', color: '#FF4D58', className: 'font-serif font-bold tracking-wide' },
+    { text: ' SkyCargo', color: '#F7CA44', className: 'font-display font-bold tracking-tight' },
+  ],
+  'Qatar Airways': [
+    { text: 'QATAR', color: '#F472B6', className: 'font-serif font-extrabold tracking-wider' },
+    { text: ' AIRWAYS', color: '#FBCFE8', className: 'font-display font-semibold tracking-wider' },
+  ],
+  'Qatar Airways Cargo': [
+    { text: 'QATAR', color: '#F472B6', className: 'font-serif font-extrabold tracking-wider' },
+    { text: ' CARGO', color: '#FDE68A', className: 'font-display font-bold tracking-wider' },
+  ],
+  'Singapore Airlines': [
+    { text: 'SINGAPORE', color: '#F7B500', className: 'font-serif font-extrabold tracking-wider' },
+    { text: ' AIRLINES', color: '#E2E8F0', className: 'font-serif font-semibold tracking-wide' },
+  ],
+  'Turkish Airlines': [
+    { text: 'TURKISH', color: '#FF4D5A', className: 'font-display font-black tracking-wider' },
+    { text: ' AIRLINES', color: '#F8FAFC', className: 'font-display font-semibold tracking-wide' },
+  ],
+  'British Airways': [
+    { text: 'BRITISH', color: '#60A5FA', className: 'font-display font-extrabold tracking-wider' },
+    { text: ' AIRWAYS', color: '#FF5252', className: 'font-display font-bold tracking-wide' },
+  ],
+  Lufthansa: [
+    { text: 'Lufthansa', color: '#FFAD00', className: 'font-display font-extrabold tracking-tight' },
+  ],
+  'Air India': [
+    { text: 'AIR', color: '#FF4D4F', className: 'font-display font-black tracking-wider' },
+    { text: ' INDIA', color: '#FB923C', className: 'font-display font-extrabold tracking-wider' },
+  ],
+  'Thai Airways': [
+    { text: 'THAI', color: '#C084FC', className: 'font-serif font-black tracking-wider' },
+    { text: ' Airways', color: '#F5B800', className: 'font-display font-semibold' },
+  ],
+  'ANA All Nippon Airways': [
+    { text: 'ANA', color: '#00A0E9', className: 'font-display font-black tracking-wider' },
+    { text: ' All Nippon', color: '#93C5FD', className: 'font-display font-semibold' },
+  ],
+  'DHL Express Cargo': [
+    { text: 'DHL', color: '#FFCC00', className: 'font-display font-black italic tracking-tighter' },
+    { text: ' Express Cargo', color: '#FF5252', className: 'font-display font-bold tracking-tight' },
+  ],
+  'FedEx Express': [
+    { text: 'Fed', color: '#A855F7', className: 'font-display font-black tracking-tighter' },
+    { text: 'Ex', color: '#FF6B00', className: 'font-display font-black tracking-tighter' },
+    { text: ' Express', color: '#E2E8F0', className: 'font-display font-semibold tracking-tight' },
+  ],
+  'Antonov Airlines': [
+    { text: 'ANTONOV', color: '#38BDF8', className: 'font-display font-black tracking-wider' },
+    { text: ' Airlines', color: '#FFD500', className: 'font-display font-bold' },
+  ],
+};
+
+export const AirlineBrandName: React.FC<{
+  name: string;
+  flightCode?: string;
+  size?: 'xs' | 'sm' | 'md';
+  className?: string;
+}> = ({ name, flightCode, size = 'sm', className = '' }) => {
+  const parts = AIRLINE_BRAND_PARTS[name] ?? [
+    { text: name, color: '#E2E8F0', className: 'font-display font-bold' },
+  ];
+  const textSize =
+    size === 'xs'
+      ? 'text-[10.5px]'
+      : size === 'md'
+        ? 'text-[12.5px] sm:text-[13.5px]'
+        : 'text-[11.5px]';
+  const codeSize =
+    size === 'md' ? 'text-[11.5px] sm:text-[12.5px] text-white/90' : 'text-[10.5px] text-white/70';
+
+  return (
+    <div className={`inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-snug no-underline ${className}`}>
+      <span className={`${textSize} no-underline`}>
+        {parts.map((part, idx) => (
+          <span
+            key={idx}
+            className={`${part.className ?? ''} no-underline`}
+            style={{ color: part.color, textDecoration: 'none' }}
+          >
+            {part.text}
+          </span>
+        ))}
+      </span>
+      {flightCode && (
+        <span className={`font-mono font-bold shrink-0 no-underline ${codeSize}`}>
+          · {flightCode}
+        </span>
+      )}
+    </div>
+  );
+};
+
+
 

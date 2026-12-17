@@ -286,7 +286,7 @@ export function generateIncomingFlightsForAirport(
     const airlinePool =
       model.role === 'cargo' ? CARGO_AIRLINES : PASSENGER_AIRLINES;
     const airline = isOwnFleet
-      ? { code: 'BG', bn: 'আমার এয়ারলাইন', en: 'My Airline' }
+      ? { code: 'BG', bn: 'My Airline', en: 'My Airline' }
       : airlinePool[Math.floor(rng() * airlinePool.length)] ?? airlinePool[0];
 
     const originChoices = ORIGIN_IATAS.filter((c) => c !== airport.iata);

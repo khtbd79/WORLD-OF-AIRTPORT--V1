@@ -12,7 +12,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import woaDirectorImg from '../../assets/images/woa_director_portrait_1797400835271.jpg';
+import woaDirectorImg from '../../assets/images/opt_director_portrait.webp';
 import { getWorldAirportDef, WORLD_AIRPORTS } from '../../data/airports';
 import { getT } from '../../data/i18n';
 import { computeAirportEconomics, getAirportLevelInfo } from '../../engine/finance';
@@ -86,6 +86,8 @@ export const GameShell: React.FC<GameShellProps> = ({
                 <img
                   src={woaDirectorImg}
                   alt="Airport Director"
+                  loading="eager"
+                  decoding="sync"
                   referrerPolicy="no-referrer"
                   onError={() => setAvatarErr(true)}
                   className="h-full w-full object-cover"
